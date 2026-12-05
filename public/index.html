@@ -40,6 +40,9 @@ button,input{font:inherit;color:inherit}
 #areas button{border:0;background:none;border-radius:999px;padding:0 14px;font-weight:800;min-height:38px;cursor:pointer;white-space:nowrap}
 #areas button[aria-pressed=true]{background:var(--ink);color:#fff}
 #online{padding:6px 14px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:6px}
+#clock{padding:6px 12px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:6px}
+#clock span{font-size:12px;padding:1px 8px;border-radius:999px;background:#ffe58a}
+#clock.night span{background:#1f2a5c;color:#fff}#clock.dusk span{background:#ffb27a}
 #online i{width:10px;height:10px;border-radius:50%;background:#2fbf71;display:inline-block}
 #zoom{position:fixed;right:12px;top:50%;transform:translateY(-50%);display:grid;gap:10px}
 #compass{width:64px;height:64px;padding:0;border-radius:50%;justify-self:center}#compass svg{width:100%;height:100%;display:block}#compass text{font-size:15px;font-weight:800;text-anchor:middle;fill:#1f2340}#compass text:first-of-type{fill:#e11d48}
@@ -192,8 +195,9 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 <svg id="map" role="img" aria-label="南魚沼のまちのマップ">
  <defs>
   <pattern id="furrow" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-30) rotate(26)"><rect width="8" height="8" fill="#c08d58"/><rect width="8" height="3" fill="#a8743f"/></pattern>
+ <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset=".45" stop-color="#ffc24d" stop-opacity=".35"/><stop offset="1" stop-color="#ffc24d" stop-opacity="0"/></radialGradient>
  </defs>
- <g id="world"><g id="ground"></g><g id="builds"></g><g id="sites"></g><g id="illum"></g><g id="flags"></g><g id="people"></g></g>
+ <g id="world"><g id="ground"></g><g id="builds"></g><g id="sites"></g><g id="night" pointer-events="none"></g><g id="illum"></g><g id="flags"></g><g id="people"></g></g>
  <g id="snow" class="snow"></g>
 </svg>
 
@@ -203,6 +207,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <div id="areas" class="pill" role="group" aria-label="エリアへ移動"></div>
  <button id="clubsBtn" class="pill btn" aria-label="クラブの一覧">クラブ</button>
  <div id="online" class="pill" title="いまこの街にいる人"><i></i><span id="onN">1</span> / 200人</div>
+ <div id="clock" class="pill" title="南魚沼のいまの時刻"><span id="ckP">昼</span><b id="ckT">--:--</b></div>
  <div id="remind" role="status" aria-live="polite" hidden></div>
 </div>
 <div id="zoom">
@@ -545,6 +550,30 @@ function tick(dt){const now=Date.now();
   const [sx,sy]=P(a.x,a.y);a.el.setAttribute('transform',`translate(${sx.toFixed(1)},${(sy+bob).toFixed(1)})`);
   const sig=a.nick+a.col+(a.msg&&now-a.mt<9000?a.msg+a.mt:'');if(sig!==a.sig){a.sig=sig;a.el.innerHTML=avatarSVG(a)}}
  flakes.forEach(f=>{f.y+=f.v*dt;f.x+=Math.sin(now/1300+f.r)*.0006;if(f.y>1)f.y=0})}
+/* ---------- 昼と夜（南魚沼の本当の時刻と太陽の高さで、24時間ずっと変わる） ---------- */
+// 確認用：URLの最後に ?jikan=21:00 をつけると、その時刻の見た目になる（ふだんは今の時刻）
+const JIKAN=(()=>{const m=/[?&]jikan=(\d{1,2}):(\d{2})/.exec(location.search);return m?[+m[1],+m[2]]:null})();
+const dnNow=()=>{if(!JIKAN)return Date.now();const d=new Date();const j=new Date(d.getTime()+9*36e5);j.setUTCHours(JIKAN[0],JIKAN[1],0,0);return j.getTime()-9*36e5};
+// 太陽の高さ（度）。南魚沼市役所あたり 北緯37.07・東経138.88
+function sunAlt(ms,lat=37.07,lon=138.88){const r=Math.PI/180,d=ms/864e5-10957.5,g=(357.529+.98560028*d)*r,q=280.459+.98564736*d;
+ const L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,e=(23.439-3.6e-7*d)*r,ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L));
+ const H=((18.697374558+24.06570982441908*d)*15+lon)*r-ra;return Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(H))/r}
+let dayKey='';
+function dayNight(){const ms=dnNow(),alt=sunAlt(ms),j=new Date(ms+9*36e5),h=j.getUTCHours(),mi=j.getUTCMinutes();
+ const dark=Math.min(1,Math.max(0,(6-alt)/12));// 太陽が6度より上で0（昼）、-6度より下で1（夜）
+ const warm=Math.max(0,1-Math.abs(alt-1)/7);// 日の出・日の入りのころだけ夕焼け色
+ const ph=alt<-6?'夜':alt<6?(h<12?'朝焼け':'夕暮れ'):h<10?'朝':h<16?'昼':'夕方';
+ $('#ckP').textContent=ph;$('#ckT').textContent=`${h}:${String(mi).padStart(2,'0')}`;
+ $('#clock').className='pill'+(alt<-6?' night':alt<6?' dusk':'');$('#clock').title=`南魚沼のいまの時刻（${ph}）`;
+ const key=dark.toFixed(2)+warm.toFixed(2);if(key===dayKey)return;dayKey=key;
+ let g=`<rect x="-6000" y="-6000" width="12000" height="12000" fill="#ff7a2e" opacity="${(warm*.24).toFixed(3)}"/><rect x="-6000" y="-6000" width="12000" height="12000" fill="#0d1a4a" opacity="${(dark*.55).toFixed(3)}"/>`;
+ if(dark>.15){const o=Math.min(1,(dark-.15)/.5).toFixed(2);
+  for(const p of PLACES){if(isSki(p)){const [a,b]=P(p.x+p.w/2,p.y+p.d/2);g+=`<ellipse cx="${a}" cy="${b-(p.H||120)*.55}" rx="70" ry="40" fill="url(#glow)" opacity="${o*.6}"/>`;continue}
+   if(!isBuilt(p))continue;// 建物の正面と右の壁に窓明かり、足もとに光だまり
+   const [a,b]=P(p.x+p.w*.45,p.y+p.d,14),[c,e]=P(p.x+p.w,p.y+p.d*.5,14),[f,k]=P(p.x+p.w/2,p.y+p.d+.4);
+   g+=`<g style="mix-blend-mode:screen" opacity="${o}"><ellipse cx="${f}" cy="${k}" rx="${40+p.w*10}" ry="${18+p.w*4}" fill="url(#glow)" opacity=".7"/><circle cx="${a}" cy="${b}" r="22" fill="url(#glow)"/><circle cx="${c}" cy="${e}" r="18" fill="url(#glow)"/></g>`}}
+ $('#night').innerHTML=g}
+dayNight();setInterval(dayNight,20000);
 let order=0,last=performance.now();var still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function loop(t){const dt=Math.min(.1,(t-last)/1000);last=t;tick(dt);if(!still)snowDraw();
  if(++order%15===0){const arr=[...people.values()].sort((a,b)=>(a.x+a.y)-(b.x+b.y));arr.forEach(a=>$('#people').appendChild(a.el))}
