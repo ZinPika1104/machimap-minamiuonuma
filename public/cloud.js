@@ -1,0 +1,96 @@
+// まちマップ ⇄ Cloudflare の窓口。マップが使う window.claude.use('db'|'room'|'user') を用意する
+(function () {
+  if (!/^https?:$/.test(location.protocol)) return; // ファイルを直接開いたときはお試しモードのまま
+  const TIMEOUT = 8000;
+  const uid = (() => {
+    try {
+      let v = localStorage.getItem('machi-uid');
+      if (!v) { v = crypto.randomUUID(); localStorage.setItem('machi-uid', v); }
+      return v;
+    } catch { return crypto.randomUUID(); }
+  })();
+
+  let ws = null, ready = false, backoff = 1000, rid = 0, lastPres = null;
+  const queue = [];                 // つながる前に出したもの
+  const pending = new Map();        // rid -> {res, rej, timer}
+  const subs = new Map();           // col -> Set(cb)
+  const cache = new Map();          // col -> 最新の docs
+  const peerCbs = new Set();
+
+  function raw(m) {
+    const s = JSON.stringify(m);
+    if (ready) { try { ws.send(s); return; } catch { /* 下で積む */ } }
+    queue.push(s);
+  }
+  function request(m) {
+    return new Promise((res, rej) => {
+      const id = ++rid;
+      const timer = setTimeout(() => { pending.delete(id); rej(new Error('返事がありません')); }, TIMEOUT);
+      pending.set(id, { res, rej, timer });
+      raw({ ...m, rid: id });
+    });
+  }
+  const snapOf = (docs) => ({ docs: docs.map((d) => ({ id: d.id, data: () => ({ ...d.v }) })) });
+
+  function connect() {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.addEventListener('open', () => {
+      ready = true; backoff = 1000;
+      ws.send(JSON.stringify({ t: 'hello', uid }));
+      for (const col of subs.keys()) ws.send(JSON.stringify({ t: 'sub', col }));
+      if (lastPres) ws.send(JSON.stringify({ t: 'pres', p: lastPres }));
+      while (queue.length) ws.send(queue.shift());
+    });
+    ws.addEventListener('message', (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'snap') {
+        cache.set(m.col, m.docs);
+        for (const cb of subs.get(m.col) || []) { try { cb(snapOf(m.docs)); } catch (err) { console.error(err); } }
+      } else if (m.t === 'peers') {
+        const ch = { peers: (m.peers || []).map((p) => ({ peer: p.peer, kind: 'viewer', sameTab: p.peer === m.you, presence: p.presence })) };
+        for (const cb of peerCbs) { try { cb(ch); } catch (err) { console.error(err); } }
+      } else if ((m.t === 'ok' || m.t === 'err') && pending.has(m.rid)) {
+        const p = pending.get(m.rid); pending.delete(m.rid); clearTimeout(p.timer);
+        m.t === 'ok' ? p.res(m) : p.rej(new Error(m.msg || '書き込めませんでした'));
+      }
+    });
+    ws.addEventListener('close', () => {
+      ready = false;
+      for (const [id, p] of pending) { clearTimeout(p.timer); p.rej(new Error('つながりが切れました')); pending.delete(id); }
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 15000);
+    });
+  }
+  connect();
+
+  function docRef(col, id) {
+    return {
+      set: (v) => request({ t: 'set', col, id, v }).then(() => undefined),
+      update: (v) => request({ t: 'update', col, id, v }).then(() => undefined),
+      delete: () => request({ t: 'del', col, id }).then(() => undefined),
+      get: () => request({ t: 'get', col, id }).then((m) => ({ exists: !!m.exists, data: () => (m.v ? { ...m.v } : undefined) })),
+    };
+  }
+  function collection(col) {
+    const q = {
+      orderBy: () => q, limit: () => q, where: () => q,
+      onSnapshot(cb) {
+        if (!subs.has(col)) { subs.set(col, new Set()); raw({ t: 'sub', col }); }
+        subs.get(col).add(cb);
+        if (cache.has(col)) setTimeout(() => cb(snapOf(cache.get(col))));
+        return () => subs.get(col)?.delete(cb);
+      },
+      add: (v) => request({ t: 'add', col, v }).then((m) => ({ id: m.id })),
+      doc: (id) => docRef(col, id),
+    };
+    return q;
+  }
+  const db = { collection, doc: (path) => { const [col, id] = String(path).split('/'); return docRef(col, id); } };
+  const room = {
+    presence(p) { lastPres = p; if (ready) raw({ t: 'pres', p }); return Promise.resolve(); },
+    onPeers(cb) { peerCbs.add(cb); return () => peerCbs.delete(cb); },
+  };
+  const user = { id: () => Promise.resolve(uid), can: () => Promise.resolve(true) };
+  const apis = { db, room, user };
+  window.claude = { use: (name) => (apis[name] ? Promise.resolve(apis[name]) : Promise.reject(new Error('使えません: ' + name))) };
+})();
