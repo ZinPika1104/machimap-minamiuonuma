@@ -1,16 +1,22 @@
 // 街の部屋：共有データ（SQLite）と、いま街にいる人（接続ごとに保持）
 import { DurableObject } from 'cloudflare:workers';
 import { COLS, checkWrite, makeLimiter } from './rules.js';
+import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
 
 const MAX_CONN = 220;
 const PEERS_EVERY = 200; // ms
 const MAX_PRES_BYTES = 2000;
+const MAX_ACCTS = 3000;
+const FAIL_MAX = 5, FAIL_WINDOW = 10 * 60_000; // 同じIDで間違えられるのは10分に5回まで
 
 export class Town extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS docs (col TEXT NOT NULL, id TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (col, id))');
+    // アカウント：ID・本人の番号・あいことば（元に戻せない形）・名前と色
+    this.sql.exec('CREATE TABLE IF NOT EXISTS accounts (aid TEXT PRIMARY KEY, uid TEXT NOT NULL UNIQUE, rec TEXT NOT NULL, prof TEXT, at INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS acct_fail (aid TEXT NOT NULL, at INTEGER NOT NULL)');
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -97,12 +103,15 @@ export class Town extends DurableObject {
           const p = m.p;
           if (!p || typeof p !== 'object' || Array.isArray(p) || JSON.stringify(p).length > MAX_PRES_BYTES) return;
           att.presence = p;
+          att.pAt = Date.now();
           ws.serializeAttachment(att);
           this.schedulePeers();
           return;
         }
         case 'set': case 'update': case 'add': case 'del':
           return this.write(ws, m, reply, fail);
+        case 'acct-make': case 'acct-login': case 'acct-prof':
+          return await this.account(ws, att, m, reply, fail);
         default:
           return;
       }
@@ -143,15 +152,58 @@ export class Town extends DurableObject {
   }
   sendPeers() {
     const socks = this.ctx.getWebSockets();
-    const peers = [];
+    const list = [];
     for (const ws of socks) {
       const a = ws.deserializeAttachment();
-      if (a?.presence) peers.push({ peer: a.peer, presence: a.presence });
+      if (a) list.push({ peer: a.peer, uid: a.uid, pAt: a.pAt || 0, presence: a.presence });
     }
+    // 同じ人が複数の機械で入っていても1人に見せる（相手ごとに一覧を作る）
     for (const ws of socks) {
       const a = ws.deserializeAttachment();
-      this.safeSend(ws, { t: 'peers', you: a?.peer, peers });
+      this.safeSend(ws, { t: 'peers', you: a?.peer, peers: peersFor(a?.peer, list) });
     }
+  }
+
+  // ---- アカウント（IDとあいことば） ----
+  cleanProf(p) {
+    if (!p || typeof p !== 'object') return null;
+    return { nick: String(p.nick || '').slice(0, 10), col: String(p.col || '').slice(0, 16) };
+  }
+  async account(ws, att, m, reply, fail) {
+    if (!this.lim(ws).write()) return fail('操作が多すぎます。少し待ってください');
+    if (m.t === 'acct-prof') { // 名前と色を変えたら、アカウントにも覚えておく
+      const prof = this.cleanProf(m.prof);
+      if (att.uid && prof) this.sql.exec('UPDATE accounts SET prof = ? WHERE uid = ?', JSON.stringify(prof), att.uid);
+      return reply({ t: 'ok' });
+    }
+    const a = checkAid(m.aid);
+    if (a.error) return fail(a.error);
+    if (m.t === 'acct-make') {
+      const pe = checkPass(m.pass);
+      if (pe) return fail(pe);
+      if (!att.uid) return fail('つながり直してからもう一度どうぞ');
+      const had = this.sql.exec('SELECT aid FROM accounts WHERE uid = ?', att.uid).toArray()[0];
+      if (had) return fail(`この機械はもうIDを作っています（ID：${had.aid}）`);
+      if (this.sql.exec('SELECT 1 FROM accounts WHERE aid = ?', a.aid).toArray().length) return fail('このIDはもう使われています');
+      if (this.sql.exec('SELECT COUNT(*) AS n FROM accounts').one().n >= MAX_ACCTS) return fail('これ以上は登録できません');
+      const rec = await hashPass(m.pass);
+      this.sql.exec('INSERT INTO accounts (aid, uid, rec, prof, at) VALUES (?, ?, ?, ?, ?)', a.aid, att.uid, JSON.stringify(rec), JSON.stringify(this.cleanProf(m.prof)), Date.now());
+      return reply({ t: 'ok', aid: a.aid });
+    }
+    // acct-login
+    if (typeof m.pass !== 'string' || m.pass.length > 64) return fail('IDかあいことばが違います');
+    const now = Date.now();
+    this.sql.exec('DELETE FROM acct_fail WHERE at < ?', now - FAIL_WINDOW);
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM acct_fail WHERE aid = ?', a.aid).one().n >= FAIL_MAX) return fail('間違いが続いたので、10分ほど待ってからもう一度どうぞ');
+    const row = this.sql.exec('SELECT uid, rec, prof FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+    if (!row || !(await verifyPass(m.pass, JSON.parse(row.rec)))) {
+      this.sql.exec('INSERT INTO acct_fail (aid, at) VALUES (?, ?)', a.aid, now);
+      return fail('IDかあいことばが違います');
+    }
+    att.uid = row.uid;
+    ws.serializeAttachment(att);
+    this.schedulePeers();
+    return reply({ t: 'ok', aid: a.aid, uid: row.uid, prof: row.prof ? JSON.parse(row.prof) : null });
   }
   async webSocketClose(ws, code) {
     try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch { /* すでに閉じている */ }
@@ -192,6 +244,15 @@ export class Town extends DurableObject {
       if (Number.isFinite(Number(body.at))) { try { forAt = await this.ctx.storage.getBookmarkForTime(Number(body.at)); } catch (e) { forAt = 'なし: ' + String(e?.message || e); } }
       return Response.json({ now: Date.now(), bootAt: this.bootAt, current, forAt, events: this.count('events') });
     }
+    // あいことばを忘れた人のために、運営があいことばを付け直す（本人確認は対面などで）
+    if (body?.op === 'resetpass') {
+      const a = checkAid(body.aid), pe = checkPass(body.pass);
+      if (a.error || pe) return Response.json({ error: a.error || pe }, { status: 400 });
+      if (!this.sql.exec('SELECT 1 FROM accounts WHERE aid = ?', a.aid).toArray().length) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
+      this.sql.exec('UPDATE accounts SET rec = ? WHERE aid = ?', JSON.stringify(await hashPass(body.pass)), a.aid);
+      this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', a.aid);
+      return Response.json({ ok: true });
+    }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
     if (body.op === 'del' && typeof body.id === 'string') {
@@ -199,6 +260,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・resetpass です' }, { status: 400 });
   }
 }

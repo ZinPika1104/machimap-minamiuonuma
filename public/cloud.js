@@ -129,5 +129,33 @@
   };
   const user = { id: () => Promise.resolve(uid), can: () => Promise.resolve(true) };
   const apis = { db, room, user };
+  // IDとあいことば（任意）。ほかの機械でも同じ人として入るためのもの
+  const ls = {
+    get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 保存できない */ } },
+    del: (k) => { try { localStorage.removeItem(k); } catch { /* 保存できない */ } },
+  };
+  window.machiAcct = {
+    current: () => ls.get('machi-aid'),
+    async make(aid, pass, prof) {
+      const m = await request({ t: 'acct-make', aid, pass, prof });
+      ls.set('machi-aid', m.aid);
+      return m.aid;
+    },
+    async login(aid, pass) {
+      const m = await request({ t: 'acct-login', aid, pass });
+      ls.set('machi-uid', m.uid);
+      ls.set('machi-aid', m.aid);
+      if (m.prof?.nick) ls.set('machi-prof', JSON.stringify(m.prof));
+      location.reload();
+      return m.aid;
+    },
+    saveProf: (prof) => (ls.get('machi-aid') ? request({ t: 'acct-prof', prof }).catch(() => {}) : Promise.resolve()),
+    logout() {
+      ls.del('machi-aid');
+      ls.set('machi-uid', crypto.randomUUID());
+      location.reload();
+    },
+  };
   window.claude = { use: (name) => (apis[name] ? Promise.resolve(apis[name]) : Promise.reject(new Error('使えません: ' + name))) };
 })();

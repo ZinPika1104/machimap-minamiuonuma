@@ -16,9 +16,9 @@ class FakeWS {
 async function load() {
   const winEvents = new EventTarget(), docEvents = new EventTarget();
   globalThis.window = globalThis;
-  globalThis.location = { protocol: 'http:', host: 'localhost:8787' };
+  globalThis.location = { protocol: 'http:', host: 'localhost:8787', reload: vi.fn() };
   const store = new Map();
-  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   globalThis.addEventListener = winEvents.addEventListener.bind(winEvents);
   globalThis.document = { visibilityState: 'visible', addEventListener: docEvents.addEventListener.bind(docEvents) };
   globalThis.WebSocket = FakeWS;
@@ -26,7 +26,7 @@ async function load() {
   vi.resetModules();
   await import('../public/cloud.js');
   const c = window.claude;
-  return { c, db: await c.use('db'), room: await c.use('room'), winEvents, docEvents, ws: () => FakeWS.all.at(-1) };
+  return { c, store, acct: window.machiAcct, db: await c.use('db'), room: await c.use('room'), winEvents, docEvents, ws: () => FakeWS.all.at(-1) };
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -95,5 +95,53 @@ describe('cloud.js', () => {
     docEvents.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(10);
     expect(FakeWS.all.length).toBe(before + 1);
+  });
+
+  it('IDを作ると acct-make を送り、成功したらこの機械にIDを覚える', async () => {
+    const { acct, store, ws } = await load();
+    ws().open();
+    const p = acct.make('Taro_01', 'yukiguni-2026', { nick: 'たろう', col: '#ff4f8b' });
+    const sent = JSON.parse(ws().sent.at(-1));
+    expect(sent).toMatchObject({ t: 'acct-make', aid: 'Taro_01', pass: 'yukiguni-2026', prof: { nick: 'たろう' } });
+    ws().msg({ t: 'ok', rid: sent.rid, aid: 'taro_01' });
+    await p;
+    expect(store.get('machi-aid')).toBe('taro_01');
+    expect(acct.current()).toBe('taro_01');
+  });
+
+  it('IDで入ると、この機械の番号をアカウントの番号に替えて読み込み直す', async () => {
+    const { acct, store, ws } = await load();
+    ws().open();
+    const p = acct.login('taro_01', 'yukiguni-2026');
+    const sent = JSON.parse(ws().sent.at(-1));
+    expect(sent).toMatchObject({ t: 'acct-login', aid: 'taro_01' });
+    ws().msg({ t: 'ok', rid: sent.rid, aid: 'taro_01', uid: 'U-ACCOUNT', prof: { nick: 'たろう', col: '#ff4f8b' } });
+    await p;
+    expect(store.get('machi-uid')).toBe('U-ACCOUNT');
+    expect(store.get('machi-aid')).toBe('taro_01');
+    expect(JSON.parse(store.get('machi-prof'))).toEqual({ nick: 'たろう', col: '#ff4f8b' });
+    expect(location.reload).toHaveBeenCalled();
+  });
+
+  it('あいことばが違えば失敗し、この機械の番号は変わらない', async () => {
+    const { acct, store, ws } = await load();
+    ws().open();
+    const before = store.get('machi-uid');
+    const p = acct.login('taro_01', 'wrong-pass');
+    const sent = JSON.parse(ws().sent.at(-1));
+    ws().msg({ t: 'err', rid: sent.rid, msg: 'IDかあいことばが違います' });
+    await expect(p).rejects.toThrow('IDかあいことばが違います');
+    expect(store.get('machi-uid')).toBe(before);
+    expect(location.reload).not.toHaveBeenCalled();
+  });
+
+  it('この機械からぬけると、IDを忘れて新しい番号で読み込み直す', async () => {
+    const { acct, store } = await load();
+    store.set('machi-aid', 'taro_01');
+    const before = store.get('machi-uid');
+    acct.logout();
+    expect(store.has('machi-aid')).toBe(false);
+    expect(store.get('machi-uid')).not.toBe(before);
+    expect(location.reload).toHaveBeenCalled();
   });
 });

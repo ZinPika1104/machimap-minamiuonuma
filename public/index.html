@@ -98,6 +98,15 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 #setup.open{display:grid}
 #card{background:var(--paper);border:2.5px solid var(--ink);border-radius:22px;box-shadow:0 5px 0 var(--ink);padding:20px;width:min(380px,100%)}
 #card h2{margin:0 0 4px;font-size:24px;font-weight:800}
+#card{max-height:calc(100vh - 32px);overflow:auto}
+#acct{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
+#acct p{margin:0 0 8px;color:var(--sub)}
+#acct .acBtns{display:flex;gap:8px;flex-wrap:wrap}
+#acct .acBtns button,#acOut{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
+#acct .acBtns button[aria-pressed=true]{background:var(--ink);color:#fff}
+#acct form button{background:var(--ink)}
+#acErr{color:#c81e4a;font-weight:800;margin:0;min-height:1em}
+#acct b{color:var(--ink)}
 #cols{display:flex;gap:8px;flex-wrap:wrap}
 #cols button{width:44px;height:44px;border-radius:50%;border:2.5px solid var(--ink);cursor:pointer}
 #cols button[aria-pressed=true]{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
@@ -217,6 +226,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
    <div id="cols"></div>
    <button>この街に入る</button></form>
   <button type="button" id="replay">到着シーンをもう一度見る</button>
+  <section id="acct" aria-labelledby="acT" hidden></section>
  </div>
 </div>
 
@@ -581,9 +591,30 @@ function toast(t){const el=document.createElement('div');el.className='toast pil
 
 /* ---------- 自分の設定 ---------- */
 let pick=prof?.col||COLS[Math.floor(Math.random()*COLS.length)];
-function setupOpen(){$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
+function setupOpen(){acMode=null;renderAcct();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
 $('#cols').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;pick=b.dataset.c;[...$('#cols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===pick))});
-$('#setupF').addEventListener('submit',e=>{e.preventDefault();prof={nick:$('#nick').value.trim().slice(0,10)||'ゲスト',col:pick};store.set('machi-prof',prof);$('#setup').classList.remove('open');showMe();push()});
+$('#setupF').addEventListener('submit',e=>{e.preventDefault();prof={nick:$('#nick').value.trim().slice(0,10)||'ゲスト',col:pick};store.set('machi-prof',prof);$('#setup').classList.remove('open');showMe();push();window.machiAcct?.saveProf(prof)});
+
+/* ---------- IDとあいことば（任意。ほかの機械でも同じ人として入る） ---------- */
+let acMode=null;
+function renderAcct(){const A=window.machiAcct,el=$('#acct');if(!A||trial){el.hidden=true;return}el.hidden=false;const cur=A.current();
+ if(cur){el.innerHTML=`<h3 id="acT" style="margin:0 0 6px;font-size:16px">ID：<b>${esc(cur)}</b> で入っています</h3><p>ほかの機械（携帯やパソコン）でも、このIDとあいことばで入ると同じ人になります。クラブも共通です。</p><button type="button" id="acOut">この機械からぬける</button>`;return}
+ el.innerHTML=`<h3 id="acT" style="margin:0 0 6px;font-size:16px">ほかの機械でも使う（なくてもOK）</h3><p>パソコンと携帯で同じ人として入りたいときは、IDとあいことばを作ってね。メールアドレスは要りません。</p>
+ <div class="acBtns"><button type="button" data-ac="make" aria-pressed="${acMode==='make'}">IDを作る</button><button type="button" data-ac="login" aria-pressed="${acMode==='login'}">IDで入る</button></div>
+ ${acMode?`<form id="acF" autocomplete="on"><input id="acId" name="username" autocomplete="username" maxlength="16" placeholder="ID（半角の英数字と _ で3〜16文字）" aria-label="ID" required autocapitalize="none" spellcheck="false">
+  <input id="acPw" name="password" type="password" autocomplete="${acMode==='make'?'new-password':'current-password'}" maxlength="64" placeholder="あいことば（8文字以上）" aria-label="あいことば" required>
+  ${acMode==='make'?'<input id="acPw2" type="password" autocomplete="new-password" maxlength="64" placeholder="あいことば（もう一度）" aria-label="あいことば（もう一度）" required><p style="margin:0">あいことばを忘れると、自分では戻せません。忘れたら運営に相談してね。</p>':''}
+  <p id="acErr" role="alert"></p><button>${acMode==='make'?'このIDを作る':'このIDで入る'}</button></form>`:''}`}
+$('#acct').addEventListener('click',e=>{const b=e.target.closest('[data-ac]');if(b){acMode=acMode===b.dataset.ac?null:b.dataset.ac;renderAcct();$('#acId')?.focus();return}
+ if(e.target.id==='acOut'&&confirm('この機械からぬけますか？\nもう一度入るときは、IDとあいことばが必要です。'))window.machiAcct.logout()});
+$('#acct').addEventListener('submit',async e=>{e.preventDefault();const A=window.machiAcct,id=$('#acId').value.trim(),pw=$('#acPw').value,err=$('#acErr'),btn=e.target.querySelector('button');err.textContent='';
+ if(!/^[A-Za-z0-9_]{3,16}$/.test(id)){err.textContent='IDは半角の英数字と _ で3〜16文字です';return}
+ if(pw.length<8){err.textContent='あいことばは8文字以上です';return}
+ if(acMode==='make'&&pw!==$('#acPw2').value){err.textContent='あいことばが1回目と違います';return}
+ btn.disabled=true;
+ try{if(acMode==='make'){const nick=($('#nick').value.trim()||prof?.nick||'ゲスト').slice(0,10);await A.make(id,pw,{nick,col:pick});acMode=null;renderAcct();toast('IDを作りました')}
+  else{await A.login(id,pw);err.textContent='入りました。読み込み直しています…'}}
+ catch(x){err.textContent=x.message||'うまくいきませんでした';btn.disabled=false}});
 $('#me').onclick=setupOpen;
 function showMe(){$('#meName').textContent=prof?.nick||'ゲスト';$('#meDot').style.background=prof?.col||pick}
 $('#say').addEventListener('submit',e=>{e.preventDefault();const v=$('#sayIn').value.trim();if(!v)return;me.msg=v.slice(0,32);me.mt=Date.now();$('#sayIn').value='';push()});
