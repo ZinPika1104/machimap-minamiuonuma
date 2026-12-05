@@ -2,6 +2,7 @@
   "name": "machimap-minamiuonuma",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
+  "keep_vars": true,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/ws", "/admin"] },
   "durable_objects": { "bindings": [{ "name": "TOWN", "class_name": "Town" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Town"] }]
