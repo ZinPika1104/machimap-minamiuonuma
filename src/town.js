@@ -167,11 +167,13 @@ export class Town extends DurableObject {
     try { body = await req.json(); } catch { return Response.json({ error: 'JSONで送ってください' }, { status: 400 }); }
     // 巻き戻し：at（ミリ秒の時刻、30日以内）の状態に戻す。荒らされたときの最後の手段
     if (body?.op === 'restore') {
+      // 戻し先は bookmark（記録しておいた位置）か at（ミリ秒の時刻）で指定する
       const at = Number(body.at);
-      if (!Number.isFinite(at) || at > Date.now() || at < Date.now() - 30 * 864e5) return Response.json({ error: 'at は30日以内の過去の時刻です' }, { status: 400 });
+      const given = typeof body.bookmark === 'string' && /^[0-9a-f-]{20,100}$/.test(body.bookmark) ? body.bookmark : null;
+      if (!given && (!Number.isFinite(at) || at > Date.now() || at < Date.now() - 30 * 864e5)) return Response.json({ error: 'at は30日以内の過去の時刻です' }, { status: 400 });
       let bookmark;
       try {
-        bookmark = await this.ctx.storage.getBookmarkForTime(at);
+        bookmark = given || await this.ctx.storage.getBookmarkForTime(at);
         await this.ctx.storage.onNextSessionRestoreBookmark(bookmark);
       } catch (e) {
         return Response.json({ error: 'この環境では巻き戻しが使えません（手元の試験環境では使えません）', detail: String(e?.message || e) }, { status: 501 });
@@ -186,7 +188,9 @@ export class Town extends DurableObject {
     if (body?.op === 'status') {
       let current = null;
       try { current = await this.ctx.storage.getCurrentBookmark(); } catch (e) { current = 'なし: ' + String(e?.message || e); }
-      return Response.json({ bootAt: this.bootAt, current, events: this.count('events') });
+      let forAt = null;
+      if (Number.isFinite(Number(body.at))) { try { forAt = await this.ctx.storage.getBookmarkForTime(Number(body.at)); } catch (e) { forAt = 'なし: ' + String(e?.message || e); } }
+      return Response.json({ now: Date.now(), bootAt: this.bootAt, current, forAt, events: this.count('events') });
     }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });

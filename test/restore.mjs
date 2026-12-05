@@ -18,13 +18,15 @@ try {
   log('部屋の起動時刻（はじめ）', boot0 && new Date(boot0).toLocaleString('ja-JP'));
   const id = await addEvent(title);
   log('予定を追加', id);
-  await sleep(5000); // 巻き戻し先の時刻は「おおよそ」なので前後に余裕をとる
-  const at = Date.now();
-  await sleep(5000);
+  await sleep(3000);
+  const st = (await admin({ op: 'status' })).j; // 追加したあとの位置を記録する
+  log('追加後の状態', JSON.stringify(st), '手元との時計のずれ(ms)', st.now - Date.now());
+  const at = st.now;
+  await sleep(3000);
   const del = await admin({ op: 'del', col: 'events', id });
   if (del.status !== 200) throw new Error('del できません ' + del.status);
-  log('予定を削除、削除後の状態', JSON.stringify((await admin({ op: 'status' })).j));
-  const r = await admin({ op: 'restore', at });
+  log('予定を削除、削除後の状態', JSON.stringify((await admin({ op: 'status', at })).j), '← forAt は追加後の時刻から選ばれる位置');
+  const r = await admin({ op: 'restore', bookmark: st.current });
   if (r.status !== 200) throw new Error('restore できません ' + r.status + ' ' + JSON.stringify(r.j));
   log('巻き戻しの返事', JSON.stringify(r.j));
   let back = false;
