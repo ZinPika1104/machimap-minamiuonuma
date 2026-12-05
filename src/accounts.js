@@ -1,5 +1,7 @@
 // IDとあいことばのアカウント（個人情報は預からない）
-export const PASS_ITER = 100_000; // Workers の PBKDF2 の上限
+// 無料プランは1回の処理が10ミリ秒まで（手元で測ると10万回は約11.5ms、2万回は約2ms）。
+// 回数は記録ごとに保存するので、有料プランにしたら増やしてよい
+export const PASS_ITER = 20_000;
 
 /** ID は半角英数字と _ で3〜16文字。大文字は小文字にそろえる。よければ {aid}、だめなら {error} */
 export function checkAid(v) {
