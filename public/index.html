@@ -260,7 +260,7 @@ const PLACES=[
  // 松下村塾：2027年4月オープン予定（社長より。日にちは未定なので、4月に入ったらオープンの絵に切り替える）。空き地の番号が変わらない位置に置いている
  {id:'shoka',area:'muika',name:'松下村塾',sub:'六日町エリアの建物。2027年4月オープン予定（説明文は準備中）',done:'2027-04',doneWord:'オープン',prep:'準備中：オープンに向けて支度をしています',x:15.8,y:3,w:2,d:2,kind:'juku',pad:'#e9dcc2'},
  {id:'shop',area:'muika',name:'六日町商店街',sub:'お店の人と話せる・手伝える。冬はイルミネーション',x:20,y:3,w:3,d:2,kind:'shops',pad:'#9fd0f5'},
- {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',sub:'浦佐エリアの建物（説明文は準備中）',x:29.3,y:5.4,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
+ {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',hides:['p-urasa-3'],sub:'浦佐エリアの建物（説明文は準備中）',x:29.3,y:5.4,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
  {id:'urasa',area:'urasa',name:'浦佐駅',sign:'浦佐',sub:'上越新幹線の駅。遠くから来る人の入口',x:27,y:11,w:3,d:1.6,kind:'station',pad:'#ffd56b'},
  // スキー場（マップの外周の雪山。塩沢→浦佐が南→北なので、奥＝西、手前（川の向こう）＝東）
  {id:'kokusai',open:'2026-12-12',src:'https://jkokusai.co.jp/news/20260901/',onote:'',area:'shio',name:'上越国際スキー場',sub:'塩沢エリアのスキー場（説明文は準備中）',x:3.75,y:-6.5,w:4,d:4,kind:'ski',H:165,rw:105},
@@ -325,7 +325,9 @@ const inLot=(x,y)=>PLACES.concat(DECOR,PLOTS).some(p=>x+0.5>p.x-0.3&&x+0.5<p.x+p
 const XROADS=[6,18,31],MAINY=9;
 const PLOTS=[];{const busy=(x0,y0,x1,y1)=>{for(let x=Math.floor(x0);x<=Math.floor(x1-.01);x++)for(let y=Math.floor(y0);y<=Math.floor(y1-.01);y++){if(x<0||y<0||x>=NX||y>=NY-1)return true;if(y===MAINY||XROADS.includes(x))return true}
   return PLACES.some(p=>x0<p.x+p.w+.6&&x1>p.x-.6&&y0<p.y+p.d+.9&&y1>p.y-.6)};
- const cnt={};for(const a of AREAS)for(let y=.6;y<NY-2.4;y+=3)for(let x=a.x0+.5;x+2.2<=a.x1-.3;x+=3){if(busy(x,y,x+2.2,y+2.2))continue;cnt[a.id]=(cnt[a.id]||0)+1;PLOTS.push({id:`p-${a.id}-${cnt[a.id]}`,area:a.id,x,y,w:2.2,d:2.2,isPlot:true})}}
+ const cnt={};for(const a of AREAS)for(let y=.6;y<NY-2.4;y+=3)for(let x=a.x0+.5;x+2.2<=a.x1-.3;x+=3){if(busy(x,y,x+2.2,y+2.2))continue;cnt[a.id]=(cnt[a.id]||0)+1;PLOTS.push({id:`p-${a.id}-${cnt[a.id]}`,area:a.id,x,y,w:2.2,d:2.2,isPlot:true})}
+ // 背の高い建物の後ろに隠れる空き地は出さない（hides に書いた番号。ほかの空き地の番号は変えない）
+ const hid=new Set(PLACES.flatMap(p=>p.hides||[]));for(let i=PLOTS.length-1;i>=0;i--)if(hid.has(PLOTS[i].id))PLOTS.splice(i,1)}
 const isRoad=(x,y)=>y===MAINY||(XROADS.includes(x)&&y<NY-1);
 const isRiver=(x,y)=>y===NY-1&&!XROADS.includes(x);
 const isField=()=>false;// 田んぼも一旦なし（すべて空き地）
