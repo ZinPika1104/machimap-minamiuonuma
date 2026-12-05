@@ -54,6 +54,10 @@ try {
   const got = await B.wait((m) => m.t === 'ok' && m.rid === 3, 2000, 'get の ok');
   if (!got.exists || got.v.title !== title) throw new Error('get で予定が読めません');
 
+  // 後片付け：テストで足した予定を消す（公開版に残さない）
+  A.send({ t: 'del', col: 'events', id: ok.id, rid: 4 });
+  await A.wait((m) => m.t === 'ok' && m.rid === 4, 2000, '後片付けの ok');
+
   A.ws.close(); B.ws.close();
   console.log('E2E OK', ok.id);
   process.exit(0);
