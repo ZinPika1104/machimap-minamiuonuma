@@ -240,12 +240,7 @@ const areaOf=x=>AREAS.find(a=>x>=a.x0&&x<a.x1)||AREAS[1];
 const PLACES=[
  {id:'goro',area:'shio',name:'五郎丸庵',sub:'五郎丸集落の古民家。泊まる・集まる・ごはん',x:2,y:3,w:2,d:2,kind:'kominka',pad:'#ffd56b'},
  {id:'nanrai',area:'muika',name:'minamirai',sub:'六日町エリアの拠点（説明文は準備中）',x:13,y:3,w:2,d:2,kind:'house2',pad:'#ffc2d6'},
- {id:'enraise',area:'muika',name:'EN.raise（エンレイズ）',sub:'学生団体。〜縁が、役割を育む場所〜　この地で生まれた「縁」をこれまで以上に強くし、新たな役割が生まれ、「育まれる」場所にしたいという想いが込められています。',x:14.5,y:12.5,w:2,d:2,kind:'enraise',pad:'#fff0a8',
-  // 次にやること（社長提供のチラシより。終わった日の翌日から自動で表示しなくなる）
-  next:[{title:'ふらっと都留交流会',tag:'地域×若者を考える！',date:'2026-12-12',time:'13:00〜18:00',where:'長慶寺（〒402-0035 山梨県都留市夏狩240）',fee:'無料',
-   about:'地域と関わるとは？ どんな選択肢があるの？ 湧水のまち・都留を歩いて、聞いて、話して、同じ悩みを持つみんなで考える会',
-   plan:[['13:00','集合'],['13:30','都留のまち歩き（寺カフェで住職さんからお話）'],['15:45','地域について考えるワーク（発見・比較・アクション）'],['16:45','交流会'],['18:00','解散']],
-   ask:'質問はEN.raiseのInstagramのDMへ'}]},
+ {id:'enraise',area:'muika',name:'EN.raise（エンレイズ）',sub:'学生団体。〜縁が、役割を育む場所〜　この地で生まれた「縁」をこれまで以上に強くし、新たな役割が生まれ、「育まれる」場所にしたいという想いが込められています。',x:14.5,y:12.5,w:2,d:2,kind:'enraise',pad:'#fff0a8'},
  // 兼続庵：2027年4月 完成予定（社長より。日にちは未定なので、4月に入ったら完成の絵に切り替える）
  {id:'kanetsugu',area:'muika',name:'兼続庵',sub:'EN.raiseの近くにできる建物。2027年4月完成予定（説明文は準備中）',done:'2027-04',x:14.5,y:15.6,w:2,d:2,kind:'kanetsugu',pad:'#e8dcc4'},
  {id:'shop',area:'muika',name:'六日町商店街',sub:'お店の人と話せる・手伝える。冬はイルミネーション',x:20,y:3,w:3,d:2,kind:'shops',pad:'#9fd0f5'},
@@ -260,6 +255,13 @@ const PLACES=[
  {id:'sanroku',open:'2026-12-25',src:'https://surfsnow.jp/guide/htm/r0964s.htm',onote:'',area:'urasa',name:'八海山麓スキー場',sub:'浦佐エリアのスキー場（説明文は準備中）',x:29,y:22,w:4,d:4,kind:'ski',H:105,rw:100}
 ];
 const isSki=p=>p.kind==='ski';
+// 運営が最初から載せておく「いま動いていること」（開催日の翌日から自動で消える）
+// 都留交流会：社長提供のチラシより
+const FIXED_EVENTS=[
+ {id:'fx-tsuru',place:'enraise',title:'ふらっと都留交流会',date:'2026-12-12',when:'12月12日（土）13:00〜18:00',by:'staff',nick:'EN.raise',at:0,
+  info:['地域×若者を考える！ 湧水のまち・都留を歩いて、聞いて、話して、同じ悩みを持つみんなで考える会','場所：長慶寺（〒402-0035 山梨県都留市夏狩240）｜参加費：無料','13:00 集合／13:30 都留のまち歩き（寺カフェで住職さんからお話）／15:45 地域について考えるワーク／16:45 交流会／18:00 解散','質問はEN.raiseのInstagramのDMへ']}
+];
+const withFixed=list=>FIXED_EVENTS.filter(e=>Date.now()<+startOf(e)+DAY).concat(list.filter(e=>!FIXED_EVENTS.some(f=>f.id===e.id)));
 // 完成予定の建物（done:'YYYY-MM'）。その月に入ったら完成扱い
 const doneAt=p=>{const [y,m]=String(p.done||'').split('-').map(Number);return y?new Date(y,m-1,1):null};
 const isBuilt=p=>!doneAt(p)||Date.now()>=+doneAt(p);
@@ -523,7 +525,7 @@ function renderFlags(){drawLabels();renderRemind();
  $('#nowTxt').textContent=(events.filter(alive).length||ilTxt.length)?ilTxt.concat(events.filter(alive).map(e=>`${where(e)}：${e.club&&clubOf(e.club)?'【'+clubOf(e.club).name+'】':''}${e.title}${e.plot?`（${md(e)}オープン）`:''}`)).join('　／　'):'まだ何も動いていません。最初の旗を立てよう';
  renderSites();if(openId)openId==='_all'?openAll():openId==='_clubs'?openClubs():openId.startsWith('club:')?openClub(clubs.find(c=>'club:'+c.id===openId),true):openId.startsWith('plot:')?openPlot(PLOTS.find(p=>'plot:'+p.id===openId),true):openPlace(PLACES.find(p=>p.id===openId),true)}
 function evHTML(e){const on=mine().includes(e.id),c=count(e.id);
- return `<div class="ev"><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when||(e.date?md(e)+' '+(e.time||''):''))}　${e.club&&clubOf(e.club)?'主催：'+esc(clubOf(e.club).name):'立てた人：'+esc(e.nick||'')}${e.by==='sample'?'（見本）':''}</div>
+ return `<div class="ev"><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when||(e.date?md(e)+' '+(e.time||''):''))}　${e.club&&clubOf(e.club)?'主催：'+esc(clubOf(e.club).name):'立てた人：'+esc(e.nick||'')}${e.by==='sample'?'（見本）':''}</div>${Array.isArray(e.info)?`<div class="m" style="margin-top:4px">${e.info.map(esc).join('<br>')}</div>`:''}
  <div class="row"><button class="join${on?' on':''}" data-j="${esc(e.id)}" ${live&&uid?'':'disabled title="共有モードでのみ使えます"'}>${on?'参加中 ✓':'行きたい'}</button><span class="m">${c}人が行きたい</span>
  ${live&&e.by===uid?`<button class="del" data-del="${esc(e.id)}">取り下げる</button>`:''}</div></div>`}
 function openPlace(p,keep){if(!p)return;openId=p.id;$('#panel').classList.add('open');$('#pTitle').textContent=p.name;$('#pSub').textContent=aName(p)+'エリア｜'+p.sub;
@@ -533,11 +535,7 @@ function openPlace(p,keep){if(!p)return;openId=p.id;$('#panel').classList.add('o
  const sk=isSki(p)?(()=>{const st=skiState(p);return `<div class="build"><h3 style="margin-top:0">今シーズンのオープン（${skiMD(p)} 予定）</h3><div class="m">${st==='pre'?'オープン準備中：圧雪車がゲレンデをならしています':'オープンしました'}</div><div class="bar"><i id="sBar" style="width:${(st==='pre'?skiProg(p)*100:100).toFixed(1)}%"></i></div><div class="cd" id="sCount">${st==='pre'?'オープンまで あと '+fmtLeft(skiAt(p)-Date.now()):st==='today'?'今日オープン！':'営業中'}</div><p class="m" style="margin:6px 0 0">カウントは当日8:30まで。積雪で変わることがあります。${p.onote?esc(p.onote)+'。':''}<a href="${esc(p.src)}" target="_blank" rel="noopener">出典</a></p></div>`})():'';
  const gc=p.id==='goro'&&gMonth?calHTML():'';
  const bd=p.done?`<div class="build"><h3 style="margin-top:0">${doneLabel(p)} 完成予定</h3><div class="m">${isBuilt(p)?'完成しました':'工事中：柱と梁が立ち、少しずつ形になっています'}</div></div>`:'';
- const nx=(p.next||[]).filter(q=>+startOf(q)+DAY>nowMs());
- const nd=nx.length?'<h3 style="margin-top:0">次にやること</h3>'+nx.map(q=>{const d=startOf(q);return `<div class="wk"><span class="m">${esc(q.tag||'')}</span><div style="font-weight:800;font-size:17px">${esc(q.title)}</div>
-  <div style="margin:4px 0">${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）${esc(q.time)}</div><div class="m">場所：${esc(q.where)}｜参加費：${esc(q.fee)}</div>
-  ${q.about?`<p style="margin:6px 0">${esc(q.about)}</p>`:''}${q.plan?`<div class="m">${q.plan.map(([t,s])=>`${esc(t)}　${esc(s)}`).join('<br>')}</div>`:''}${q.ask?`<p class="m" style="margin:6px 0 0">${esc(q.ask)}</p>`:''}</div>`}).join(''):'';
- $('#pb').innerHTML=nd+il+sk+gc+bd+`<p class="m" style="margin:0">いまここに ${here}人</p><h3>いま動いていること</h3>${ev.length?ev.map(evHTML).join(''):'<p class="empty">まだ旗が立っていません。</p>'}
+ $('#pb').innerHTML=il+sk+gc+bd+`<p class="m" style="margin:0">いまここに ${here}人</p><h3>いま動いていること</h3>${ev.length?ev.map(evHTML).join(''):'<p class="empty">まだ旗が立っていません。</p>'}
  <h3>ここで何かやる</h3>${!live||!canWrite?'<p class="empty">共有モード（招待された人が開いたとき）で旗を立てられます。</p>':myLeadClubs().length?`<form id="fNew">${clubSelect('fC')}<input id="fT" maxlength="24" required placeholder="例：みんなで雪かき" aria-label="やること"><input id="fW" maxlength="20" placeholder="いつ（例：土曜 10時〜）" aria-label="いつ"><button>旗を立てる</button></form>`:noLeadMsg()}`;
  if(keep){const t=$('#fT'),w=$('#fW');if(t){t.value=draft.t;w.value=draft.w}}}
 function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calKeys.indexOf(gMonth),L={ok:'空き',ng:'×',yo:'予約',kari:'仮',past:'—'};
@@ -586,13 +584,13 @@ function onPeers(list){const seen=new Set();let n=0;
   const k='p'+p.peer;seen.add(k);upsert(k,{kind:'peer',nick:String(s.nick||'だれか').slice(0,10),col:/^#[0-9a-f]{6}$/i.test(s.col)?s.col:'#9aa0b5',x:people.get(k)?.x??num(s.x),y:people.get(k)?.y??num(s.y),tx:num(s.tx??s.x),ty:num(s.ty??s.y),msg:String(s.msg||'').slice(0,32),mt:Math.min(Date.now(),+s.mt||0)})}
  for(const [k,a] of people)if(a.kind==='peer'&&!seen.has(k)){a.el.remove();people.delete(k)}
  peerCount=n;$('#onN').textContent=Math.max(1,n);if(n>CAP)toast('いま満員に近いです（200人）')}
-function useSample(){if(live)return;events=SAMPLE.slice();renderFlags()}
+function useSample(){if(live)return;events=withFixed(SAMPLE.slice());renderFlags()}
 async function connect(){const c=window.claude;if(!c?.use){useTrial();return}
  c.use('room').then(r=>{room=r;if(!r)return;r.onPeers(ch=>onPeers(ch.peers),()=>{});push()}).catch(()=>{});
  const [d,u]=await Promise.all([c.use('db').catch(()=>null),c.use('user').catch(()=>null)]);
  uid=u?await u.id().catch(()=>null):null;if(u){const w=await u.can?.('data.write').catch(()=>null);if(w===false)canWrite=false}
  if(!d){useSample();return}db=d;const tm=setTimeout(()=>{if(!live)useSample()},10000);
- d.collection('events').orderBy('at','desc').limit(200).onSnapshot(s=>{clearTimeout(tm);live=true;events=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+b.at||0)-(+a.at||0)).filter(e=>PLACES.some(p=>p.id===e.place)||(PLOTS.some(p=>p.id===e.plot)&&/^\d{4}-\d\d-\d\d$/.test(String(e.date||'')))).map(e=>({...e,club:e.club?String(e.club).slice(0,40):'',time:String(e.time||'').slice(0,12),title:String(e.title||'').slice(0,24),when:String(e.when||'').slice(0,20),nick:String(e.nick||'').slice(0,10)}));renderFlags()},()=>{clearTimeout(tm);useSample()});
+ d.collection('events').orderBy('at','desc').limit(200).onSnapshot(s=>{clearTimeout(tm);live=true;events=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+b.at||0)-(+a.at||0)).filter(e=>PLACES.some(p=>p.id===e.place)||(PLOTS.some(p=>p.id===e.plot)&&/^\d{4}-\d\d-\d\d$/.test(String(e.date||'')))).map(e=>({...e,club:e.club?String(e.club).slice(0,40):'',time:String(e.time||'').slice(0,12),title:String(e.title||'').slice(0,24),when:String(e.when||'').slice(0,20),nick:String(e.nick||'').slice(0,10)}));events=withFixed(events);renderFlags()},()=>{clearTimeout(tm);useSample()});
  d.collection('joins').limit(1000).onSnapshot(s=>{const o={};s.docs.forEach(x=>{const v=x.data()?.ev;if(Array.isArray(v))o[x.id]=v.map(String)});joins=o;renderFlags()},()=>{});
  subClubs(d)}
 
@@ -789,7 +787,7 @@ async function useTrial(){trial=true;$('#trial').style.display='block';const d=m
  await d.doc('clubs/c-sample').set({name:'雪かき部（見本）',mark:'雪',col:'#3b82f6',join:'open',about:'冬の雪かきを手伝いながら地域の人とつながるクラブ（見本）',plot:'p-shio-2',leader:'sample',nick:'運営',code:'SAMPLE',at:now});
  for(const [u,nk,col,role] of [['sample','運営','#3b82f6','leader'],['s2','みく','#ff4f8b','sub'],['s3','はると','#ffc93c','member']])await d.doc('members/'+memId('c-sample',u)).set({club:'c-sample',uid:u,nick:nk,col,role,at:now});
  await d.collection('events').doc('s3').set({plot:'p-muika-3',club:'c-sample',title:'雪かき交流会',date:ymd(new Date(now+10*DAY)),time:'10:00〜',by:'sample',nick:'運営',at:now-2*DAY});
- const tm=0;d.collection('events').onSnapshot(s=>{live=true;events=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+b.at||0)-(+a.at||0)).filter(e=>PLACES.some(p=>p.id===e.place)||(PLOTS.some(p=>p.id===e.plot)&&/^\d{4}-\d\d-\d\d$/.test(String(e.date||''))));renderFlags()});
+ const tm=0;d.collection('events').onSnapshot(s=>{live=true;events=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+b.at||0)-(+a.at||0)).filter(e=>PLACES.some(p=>p.id===e.place)||(PLOTS.some(p=>p.id===e.plot)&&/^\d{4}-\d\d-\d\d$/.test(String(e.date||''))));events=withFixed(events);renderFlags()});
  d.collection('joins').onSnapshot(s=>{const o={};s.docs.forEach(x=>{const v=x.data()?.ev;if(Array.isArray(v))o[x.id]=v.map(String)});joins=o;renderFlags()});
  subClubs(d)}
 // 六日町商店街のイルミネーション（12/19 点灯。それまでは工事中で、電球が少しずつ付いていく）
