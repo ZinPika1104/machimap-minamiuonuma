@@ -18,6 +18,7 @@ function client(uid) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   const aid = 't_' + Date.now().toString(36);
+  const TARO = 'たろう' + aid.slice(-4), HANA = 'はなこ' + aid.slice(-4); // ほかの人と混ざらない名前
   const PC = client('uid-pc-' + aid), PHONE = client('uid-phone-' + aid), OTHER = client('uid-other-' + aid);
   await Promise.all([PC.open, PHONE.open, OTHER.open]);
   PC.hello(); PHONE.hello(); OTHER.hello();
@@ -28,7 +29,7 @@ try {
   if (r.t !== 'err') throw new Error('短すぎるIDが通りました');
   r = await PC.ask({ t: 'acct-make', aid, pass: 'short' });
   if (r.t !== 'err') throw new Error('短すぎるあいことばが通りました');
-  r = await PC.ask({ t: 'acct-make', aid: aid.toUpperCase(), pass: 'yukiguni-2026', prof: { nick: 'たろう', col: '#ff4f8b' } });
+  r = await PC.ask({ t: 'acct-make', aid: aid.toUpperCase(), pass: 'yukiguni-2026', prof: { nick: TARO, col: '#ff4f8b' } });
   if (r.t !== 'ok' || r.aid !== aid) throw new Error('IDを作れません ' + JSON.stringify(r));
   r = await OTHER.ask({ t: 'acct-make', aid, pass: 'another-pass' });
   if (r.t !== 'err' || !r.msg.includes('使われています')) throw new Error('同じIDが2回作れました');
@@ -40,18 +41,18 @@ try {
   r = await PHONE.ask({ t: 'acct-login', aid, pass: 'wrong-pass-1' });
   if (r.t !== 'err') throw new Error('違うあいことばで入れました');
   r = await PHONE.ask({ t: 'acct-login', aid, pass: 'yukiguni-2026' });
-  if (r.t !== 'ok' || r.uid !== 'uid-pc-' + aid || r.prof?.nick !== 'たろう') throw new Error('入れません ' + JSON.stringify(r));
+  if (r.t !== 'ok' || r.uid !== 'uid-pc-' + aid || r.prof?.nick !== TARO) throw new Error('入れません ' + JSON.stringify(r));
   console.log('  ・ 入る：OK（携帯がPCと同じ人になった）');
 
   // 同じ人は1人に見える
-  PC.pres({ nick: 'たろう', x: 1, y: 1 }); await sleep(100);
-  PHONE.pres({ nick: 'たろう', x: 2, y: 2 }); OTHER.pres({ nick: 'はなこ', x: 3, y: 3 });
-  const seen = await OTHER.until((m) => m.t === 'peers' && m.peers.some((p) => p.presence?.nick === 'はなこ') && m.peers.some((p) => p.presence?.nick === 'たろう'), 3000, 'はなこから見た一覧');
-  const taro = seen.peers.filter((p) => p.presence?.nick === 'たろう');
+  PC.pres({ nick: TARO, x: 1, y: 1 }); await sleep(100);
+  PHONE.pres({ nick: TARO, x: 2, y: 2 }); OTHER.pres({ nick: HANA, x: 3, y: 3 });
+  const seen = await OTHER.until((m) => m.t === 'peers' && m.peers.some((p) => p.presence?.nick === HANA) && m.peers.some((p) => p.presence?.nick === TARO), 3000, 'はなこから見た一覧');
+  const taro = seen.peers.filter((p) => p.presence?.nick === TARO);
   if (taro.length !== 1 || taro[0].presence.x !== 2) throw new Error('はなこから見て、たろうが1人（携帯の位置）になっていません ' + JSON.stringify(seen.peers));
   if (seen.peers.some((p) => 'uid' in p)) throw new Error('一覧に本人の番号が入っています');
-  const mine = await PC.until((m) => m.t === 'peers' && m.peers.some((p) => p.presence?.nick === 'はなこ'), 3000, 'PCから見た一覧');
-  if (mine.peers.filter((p) => p.presence?.nick === 'たろう').length !== 1) throw new Error('PCから自分の携帯が見えています');
+  const mine = await PC.until((m) => m.t === 'peers' && m.peers.some((p) => p.presence?.nick === HANA), 3000, 'PCから見た一覧');
+  if (mine.peers.filter((p) => p.presence?.nick === TARO).length !== 1) throw new Error('PCから自分の携帯が見えています');
   console.log('  ・ 同じ人は1人に見える：OK');
 
   // 当てずっぽう対策（あと4回まちがえると、正しいあいことばでも入れない）
