@@ -159,6 +159,11 @@ export class Town extends DurableObject {
     this.schedulePeers();
   }
 
+  // アラームは巻き戻しの再起動にだけ使う
+  async alarm() {
+    this.ctx.abort('巻き戻しのため再起動', { retryAlarm: false });
+  }
+
   // ---- 運営用 ----
   async admin(req) {
     let body;
@@ -175,7 +180,8 @@ export class Town extends DurableObject {
         return Response.json({ error: 'この環境では巻き戻しが使えません（手元の試験環境では使えません）', detail: String(e?.message || e) }, { status: 501 });
       }
       for (const ws of this.ctx.getWebSockets()) { try { ws.close(1012, '巻き戻しのため再接続します'); } catch { /* 閉じ済み */ } }
-      setTimeout(() => this.ctx.abort('restore'), 0);
+      // 返事を返したあとで部屋を再起動する（再起動したときに巻き戻しが完了する）
+      await this.ctx.storage.setAlarm(Date.now() + 500);
       return Response.json({ ok: true, bookmark });
     }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });

@@ -13,16 +13,23 @@ function addEvent(title) {
 try {
   const title = '巻き戻しテスト' + Date.now();
   const id = await addEvent(title);
-  await sleep(1500);
+  await sleep(5000); // 巻き戻し先の時刻は「おおよそ」なので前後に余裕をとる
   const at = Date.now();
-  await sleep(1500);
+  await sleep(5000);
   const del = await admin({ op: 'del', col: 'events', id });
   if (del.status !== 200) throw new Error('del できません ' + del.status);
   const r = await admin({ op: 'restore', at });
   if (r.status !== 200) throw new Error('restore できません ' + r.status + ' ' + JSON.stringify(r.j));
-  await sleep(1500);
-  const list = await admin({ op: 'list', col: 'events' });
-  if (!list.j?.docs?.some((d) => d.id === id)) throw new Error('消した予定が戻っていません');
-  console.log('RESTORE OK');
+  let back = false;
+  for (let i = 0; i < 30 && !back; i++) { // 再起動を待つ（最大30秒）
+    await sleep(1000);
+    const list = await admin({ op: 'list', col: 'events' }).catch(() => null);
+    back = !!list?.j?.docs?.some((d) => d.id === id);
+  }
+  // 後片付け：テストで足した予定はすべて消す
+  const all = await admin({ op: 'list', col: 'events' });
+  for (const d of all.j?.docs || []) if (String(d.v?.title || '').startsWith('巻き戻しテスト')) await admin({ op: 'del', col: 'events', id: d.id });
+  if (!back) throw new Error('消した予定が戻っていません（テストの予定は片付けました）');
+  console.log('RESTORE OK（テストの予定は片付けました）');
   process.exit(0);
 } catch (e) { console.error('RESTORE NG:', e.message); process.exit(1); }
