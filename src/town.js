@@ -47,6 +47,9 @@ export class Town extends DurableObject {
     const r = this.sql.exec('SELECT v FROM docs WHERE col = ? AND id = ?', col, id).toArray()[0];
     return r ? JSON.parse(r.v) : null;
   }
+  memberDocs(uid) {
+    return this.sql.exec("SELECT id, v FROM docs WHERE col = 'members' AND json_extract(v, '$.uid') = ?", uid).toArray().map((r) => ({ id: r.id, v: JSON.parse(r.v) }));
+  }
   count(col) {
     return this.sql.exec('SELECT COUNT(*) AS n FROM docs WHERE col = ?', col).one().n;
   }
@@ -85,6 +88,8 @@ export class Town extends DurableObject {
         case 'hello':
           if (typeof m.uid === 'string' && m.uid.length <= 80) att.uid = m.uid;
           ws.serializeAttachment(att);
+          // 消されたIDで入ったままの機械には、ぬけてもらう
+          if (typeof m.aid === 'string' && !this.sql.exec('SELECT 1 FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray().length) this.safeSend(ws, { t: 'acct-gone' });
           this.schedulePeers();
           return;
         case 'sub':
@@ -244,6 +249,34 @@ export class Town extends DurableObject {
       if (Number.isFinite(Number(body.at))) { try { forAt = await this.ctx.storage.getBookmarkForTime(Number(body.at)); } catch (e) { forAt = 'なし: ' + String(e?.message || e); } }
       return Response.json({ now: Date.now(), bootAt: this.bootAt, current, forAt, events: this.count('events') });
     }
+    // 運営用：IDの一覧（あいことばと本人の番号は返さない）
+    if (body?.op === 'accounts') {
+      const clubs = new Map(this.rows('clubs').map((c) => [c.id, c.v]));
+      const online = new Set(this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.uid).filter(Boolean));
+      const list = this.sql.exec('SELECT aid, uid, prof, at FROM accounts ORDER BY at DESC').toArray().map((r) => {
+        const prof = r.prof ? JSON.parse(r.prof) : {};
+        const mem = this.memberDocs(r.uid).map((d) => ({ club: clubs.get(d.v.club)?.name || '（消えたクラブ）', role: d.v.role }));
+        return { aid: r.aid, nick: prof?.nick || '', col: prof?.col || '', at: r.at, online: online.has(r.uid), clubs: mem };
+      });
+      return Response.json({ accounts: list });
+    }
+    // 運営用：IDを消す。入っていたクラブと「行きたい」の記録も消し、入っている機械にはぬけてもらう
+    if (body?.op === 'delacct') {
+      const a = checkAid(body.aid);
+      if (a.error) return Response.json({ error: a.error }, { status: 400 });
+      const row = this.sql.exec('SELECT uid FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+      if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
+      const mem = this.memberDocs(row.uid);
+      const lead = mem.filter((d) => d.v.role === 'leader').map((d) => this.getDoc('clubs', d.v.club)?.name).filter(Boolean);
+      for (const d of mem) this.remove('members', d.id);
+      const hadJoins = !!this.getDoc('joins', row.uid);
+      this.remove('joins', row.uid);
+      this.sql.exec('DELETE FROM accounts WHERE aid = ?', a.aid);
+      this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', a.aid);
+      this.broadcastSnap('members'); this.broadcastSnap('joins');
+      for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === row.uid) this.safeSend(w, { t: 'acct-gone' });
+      return Response.json({ ok: true, members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead });
+    }
     // あいことばを忘れた人のために、運営があいことばを付け直す（本人確認は対面などで）
     if (body?.op === 'resetpass') {
       const a = checkAid(body.aid), pe = checkPass(body.pass);
@@ -260,6 +293,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・resetpass です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass です' }, { status: 400 });
   }
 }

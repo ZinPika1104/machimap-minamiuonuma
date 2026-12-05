@@ -144,4 +144,23 @@ describe('cloud.js', () => {
     expect(store.get('machi-uid')).not.toBe(before);
     expect(location.reload).toHaveBeenCalled();
   });
+
+  it('IDで入っている機械は、hello でIDも伝える', async () => {
+    const { store, ws } = await load();
+    store.set('machi-aid', 'taro_01');
+    ws().open();
+    expect(JSON.parse(ws().sent[0])).toMatchObject({ t: 'hello', aid: 'taro_01' });
+  });
+
+  it('運営がIDを消したと知らされたら、IDを忘れて新しい番号で読み込み直す', async () => {
+    const { store, ws } = await load();
+    store.set('machi-aid', 'taro_01');
+    const before = store.get('machi-uid');
+    ws().open();
+    ws().msg({ t: 'acct-gone' });
+    expect(store.has('machi-aid')).toBe(false);
+    expect(store.get('machi-uid')).not.toBe(before);
+    expect(location.reload).toHaveBeenCalled();
+  });
 });
+

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>まちマップ 管理用</title>
+<style>
+  :root { --ink: #1f2340; --sub: #5b6178; --line: #d5dae4; --warn: #c81e4a; --paper: #fffdf8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef1f6; color: var(--ink); font-family: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", system-ui, sans-serif; line-height: 1.6; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 28px 0 8px; display: flex; gap: 8px; align-items: baseline; }
+  h2 small { color: var(--sub); font-weight: 400; font-size: 14px; }
+  p { margin: 0 0 8px; }
+  .note { color: var(--sub); font-size: 14px; }
+  .card { background: var(--paper); border: 2px solid var(--ink); border-radius: 14px; padding: 14px 16px; }
+  form.key { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  input { font: inherit; border: 2px solid var(--ink); border-radius: 10px; padding: 8px 10px; min-height: 44px; background: #fff; }
+  form.key input { flex: 1 1 260px; }
+  button { font: inherit; font-weight: 700; border: 2px solid var(--ink); border-radius: 999px; padding: 0 16px; min-height: 40px; background: #fff; color: var(--ink); cursor: pointer; }
+  button.pri { background: var(--ink); color: #fff; }
+  button.warn { border-color: var(--warn); color: var(--warn); }
+  button:focus-visible, input:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: wait; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f4f1e8; font-size: 13px; color: var(--sub); }
+  tr:last-child td { border-bottom: 0; }
+  td.acts { white-space: nowrap; text-align: right; }
+  td.acts button { margin-left: 6px; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ink); vertical-align: -1px; margin-right: 6px; }
+  .on { color: #1d8a4e; font-weight: 700; }
+  .empty { color: var(--sub); padding: 12px; background: #fff; border: 2px dashed var(--line); border-radius: 12px; }
+  #msg { position: sticky; top: 0; z-index: 2; margin: 12px 0 0; padding: 10px 14px; border-radius: 10px; font-weight: 700; display: none; }
+  #msg.ok { display: block; background: #e3f6ea; color: #14633a; }
+  #msg.ng { display: block; background: #fde4ea; color: var(--warn); }
+  .mems { margin: 4px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .mems li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+  .mems li button { min-height: 32px; padding: 0 10px; font-size: 13px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) { td.acts { white-space: normal; } td.acts button { margin: 4px 0 0 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>まちマップ 管理用</h1>
+  <p class="note">運営だけが使うページです。合言葉はこのページにも保存しません（閉じると消えます）。</p>
+
+  <section class="card" aria-labelledby="keyT">
+    <h2 id="keyT" style="margin-top:0">運営用の合言葉</h2>
+    <form class="key" id="keyF">
+      <input id="key" type="password" autocomplete="off" placeholder="合言葉を貼り付け" aria-label="運営用の合言葉" required>
+      <button class="pri">読み込む</button>
+    </form>
+  </section>
+
+  <p id="msg" role="status" aria-live="polite"></p>
+
+  <div id="body" hidden>
+    <h2 id="accT">ID（アカウント） <small id="accN"></small></h2>
+    <p class="note">IDを消すと、その人はもうそのIDで入れません。入っていたクラブと「行きたい」の記録も消え、使っている機械は新しい人として入り直します。</p>
+    <div id="accs"></div>
+
+    <h2 id="clubT">クラブ <small id="clubN"></small></h2>
+    <p class="note">IDを作っていない人は、ここでクラブから外せます。クラブを消すと、メンバーの記録も一緒に消えます。</p>
+    <div id="clubs"></div>
+
+    <h2 id="evT">予定 <small id="evN"></small></h2>
+    <div id="evs"></div>
+
+    <p style="margin-top:24px"><button id="reload">最新の状態に読み込み直す</button></p>
+  </div>
+</main>
+<script>
+(() => {
+  let KEY = '';
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const day = (t) => (t ? new Date(t).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+  const ROLES = { leader: '代表', sub: '副代表', member: 'メンバー', pending: '申請中' };
+  function say(text, ok = true) { const m = $('#msg'); m.textContent = text; m.className = ok ? 'ok' : 'ng'; }
+
+  async function admin(body) {
+    const r = await fetch('/admin', { method: 'POST', headers: { 'x-admin-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 403) throw new Error('合言葉が違います');
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(j?.error || 'うまくいきませんでした（' + r.status + '）');
+    return j;
+  }
+
+  let data = { accounts: [], clubs: [], members: [], events: [] };
+  async function load() {
+    const [a, c, m, e] = await Promise.all([admin({ op: 'accounts' }), admin({ op: 'list', col: 'clubs' }), admin({ op: 'list', col: 'members' }), admin({ op: 'list', col: 'events' })]);
+    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs };
+    render();
+    $('#body').hidden = false;
+  }
+
+  function render() {
+    const A = data.accounts;
+    $('#accN').textContent = A.length + '件';
+    $('#accs').innerHTML = A.length ? `<table><thead><tr><th scope="col">ID</th><th scope="col">名前</th><th scope="col">作った日</th><th scope="col">入っているクラブ</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${A.map((x) => `
+      <tr><td><b>${esc(x.aid)}</b>${x.online ? ' <span class="on">● いま街にいる</span>' : ''}</td>
+      <td><span class="dot" style="background:${esc(x.col || '#fff')}"></span>${esc(x.nick || '（なし）')}</td>
+      <td>${day(x.at)}</td>
+      <td>${x.clubs.length ? x.clubs.map((c) => `${esc(c.club)}（${ROLES[c.role] || esc(c.role)}）`).join('<br>') : '—'}</td>
+      <td class="acts"><button data-act="reset" data-aid="${esc(x.aid)}">あいことばを付け直す</button><button class="warn" data-act="delacct" data-aid="${esc(x.aid)}">IDを消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">まだIDはありません</p>';
+
+    const C = data.clubs;
+    $('#clubN').textContent = C.length + '件';
+    $('#clubs').innerHTML = C.length ? `<table><thead><tr><th scope="col">クラブ</th><th scope="col">メンバー</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${C.map((c) => {
+      const ms = data.members.filter((m) => m.v.club === c.id);
+      return `<tr><td><b>${esc(c.v.name)}</b><br><span class="note">${day(c.v.at)}</span></td>
+      <td>${ms.length ? `<ul class="mems">${ms.map((m) => `<li><span class="dot" style="background:${esc(m.v.col || '#fff')}"></span>${esc(m.v.nick)}（${ROLES[m.v.role] || esc(m.v.role)}）<button class="warn" data-act="kick" data-id="${esc(m.id)}" data-nick="${esc(m.v.nick)}">外す</button></li>`).join('')}</ul>` : '—'}</td>
+      <td class="acts"><button class="warn" data-act="delclub" data-id="${esc(c.id)}" data-name="${esc(c.v.name)}">クラブを消す</button></td></tr>`;
+    }).join('')}</tbody></table>` : '<p class="empty">いまはクラブはありません（最初からある「読書会」はマップに組み込みなので、ここには出ません）</p>';
+
+    const E = [...data.events].sort((a, b) => (b.v.at || 0) - (a.v.at || 0));
+    $('#evN').textContent = E.length + '件';
+    $('#evs').innerHTML = E.length ? `<table><thead><tr><th scope="col">予定</th><th scope="col">立てた人</th><th scope="col">いつ</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${E.map((e) => `
+      <tr><td><b>${esc(e.v.title)}</b></td><td>${esc(e.v.nick || '—')}</td><td>${esc(e.v.when || e.v.date || '—')}</td>
+      <td class="acts"><button class="warn" data-act="delev" data-id="${esc(e.id)}" data-name="${esc(e.v.title)}">予定を消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">いまは予定はありません（最初からある予定はマップに組み込みなので、ここには出ません）</p>';
+  }
+
+  $('#keyF').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    KEY = $('#key').value.trim();
+    const b = e.target.querySelector('button'); b.disabled = true;
+    try { await load(); say('読み込みました'); $('#key').value = ''; $('#key').placeholder = '合言葉は入力済み（入れ直すときはここへ）'; }
+    catch (err) { say(err.message, false); }
+    finally { b.disabled = false; }
+  });
+  $('#reload').addEventListener('click', async () => { try { await load(); say('最新の状態にしました'); } catch (err) { say(err.message, false); } });
+
+  $('#body').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const { act, aid, id, name, nick } = b.dataset;
+    try {
+      if (act === 'delacct') {
+        if (!confirm(`ID「${aid}」を消しますか？\n入っていたクラブと「行きたい」の記録も消えます。元に戻せません。`)) return;
+        b.disabled = true;
+        const r = await admin({ op: 'delacct', aid });
+        say(`ID「${aid}」を消しました（クラブの記録 ${r.members}件）` + (r.leaderOf?.length ? `。この人が代表だったクラブ（${r.leaderOf.join('、')}）は残っているので、必要なら下でクラブを消してください` : ''));
+      } else if (act === 'reset') {
+        const p1 = prompt(`ID「${aid}」の新しいあいことば（8文字以上）`); if (p1 == null) return;
+        if (p1.length < 8) { say('あいことばは8文字以上です', false); return; }
+        b.disabled = true;
+        await admin({ op: 'resetpass', aid, pass: p1 });
+        say(`ID「${aid}」のあいことばを付け直しました。本人に直接伝えてください`);
+      } else if (act === 'kick') {
+        if (!confirm(`「${nick}」さんをクラブから外しますか？`)) return;
+        b.disabled = true;
+        await admin({ op: 'del', col: 'members', id });
+        say(`「${nick}」さんをクラブから外しました`);
+      } else if (act === 'delclub') {
+        if (!confirm(`クラブ「${name}」を消しますか？\nメンバーの記録も消えます。元に戻せません。`)) return;
+        b.disabled = true;
+        for (const m of data.members.filter((m) => m.v.club === id)) await admin({ op: 'del', col: 'members', id: m.id });
+        await admin({ op: 'del', col: 'clubs', id });
+        say(`クラブ「${name}」を消しました`);
+      } else if (act === 'delev') {
+        if (!confirm(`予定「${name}」を消しますか？`)) return;
+        b.disabled = true;
+        await admin({ op: 'del', col: 'events', id });
+        say(`予定「${name}」を消しました`);
+      }
+      await load();
+    } catch (err) { say(err.message, false); b.disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

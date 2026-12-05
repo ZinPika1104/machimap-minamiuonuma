@@ -56,7 +56,8 @@
         if (now - lastSeen >= STALE_AFTER) { try { ws.close(); } catch { /* 閉じ済み */ } return; }
         if (now - pingAt >= PING_EVERY) { pingAt = now; try { ws.send('ping'); } catch { /* 閉じ済み */ } }
       }, 5000);
-      ws.send(JSON.stringify({ t: 'hello', uid }));
+      let aid = null; try { aid = localStorage.getItem('machi-aid'); } catch { /* 読めない */ }
+      ws.send(JSON.stringify({ t: 'hello', uid, ...(aid ? { aid } : {}) }));
       for (const col of subs.keys()) ws.send(JSON.stringify({ t: 'sub', col }));
       if (lastPres) { presSentAt = Date.now(); ws.send(JSON.stringify({ t: 'pres', p: lastPres })); }
       while (queue.length) ws.send(queue.shift());
@@ -70,6 +71,8 @@
       } else if (m.t === 'peers') {
         const ch = { peers: (m.peers || []).map((p) => ({ peer: p.peer, kind: 'viewer', sameTab: p.peer === m.you, presence: p.presence })) };
         for (const cb of peerCbs) { try { cb(ch); } catch (err) { console.error(err); } }
+      } else if (m.t === 'acct-gone') { // 運営がこのIDを消した
+        window.machiAcct?.logout();
       } else if ((m.t === 'ok' || m.t === 'err') && pending.has(m.rid)) {
         const p = pending.get(m.rid); pending.delete(m.rid); clearTimeout(p.timer);
         m.t === 'ok' ? p.res(m) : p.rej(new Error(m.msg || '書き込めませんでした'));
