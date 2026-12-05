@@ -15,11 +15,13 @@ export class Town extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
     this.peersTimer = null;
+    this.bootAt = Date.now(); // 部屋が起動した時刻（巻き戻しの再起動を確かめる）
   }
 
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/admin') return this.admin(req);
+    if (url.pathname === '/health') return Response.json({ bootAt: this.bootAt });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
@@ -159,11 +161,6 @@ export class Town extends DurableObject {
     this.schedulePeers();
   }
 
-  // アラームは巻き戻しの再起動にだけ使う
-  async alarm() {
-    this.ctx.abort('巻き戻しのため再起動', { retryAlarm: false });
-  }
-
   // ---- 運営用 ----
   async admin(req) {
     let body;
@@ -180,9 +177,16 @@ export class Town extends DurableObject {
         return Response.json({ error: 'この環境では巻き戻しが使えません（手元の試験環境では使えません）', detail: String(e?.message || e) }, { status: 501 });
       }
       for (const ws of this.ctx.getWebSockets()) { try { ws.close(1012, '巻き戻しのため再接続します'); } catch { /* 閉じ済み */ } }
-      // 返事を返したあとで部屋を再起動する（再起動したときに巻き戻しが完了する）
-      await this.ctx.storage.setAlarm(Date.now() + 500);
-      return Response.json({ ok: true, bookmark });
+      // 再起動（op: reboot）したときに巻き戻しが完了する
+      return Response.json({ ok: true, bookmark, current: await this.ctx.storage.getCurrentBookmark(), bootAt: this.bootAt });
+    }
+    // 部屋を再起動する（この返事は届かず、呼び出し側ではエラーになる）
+    if (body?.op === 'reboot') this.ctx.abort('巻き戻しのため再起動');
+    // 調査用：起動時刻・いまの位置・予定の件数
+    if (body?.op === 'status') {
+      let current = null;
+      try { current = await this.ctx.storage.getCurrentBookmark(); } catch (e) { current = 'なし: ' + String(e?.message || e); }
+      return Response.json({ bootAt: this.bootAt, current, events: this.count('events') });
     }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
@@ -191,6 +195,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list か del です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status です' }, { status: 400 });
   }
 }

@@ -1,6 +1,8 @@
 // 運営用の「巻き戻し」を確かめる。使い方：node test/restore.mjs http://localhost:8787 <ADMIN_KEY>
 const [base, key] = process.argv.slice(2);
 const admin = (body) => fetch(base + '/admin', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, j: await r.json().catch(() => null) }));
+const health = () => fetch(base + '/health').then((r) => r.json()).then((j) => j.bootAt).catch(() => null);
+const log = (...a) => console.log('  ・', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function addEvent(title) {
   return new Promise((res, rej) => {
@@ -12,20 +14,28 @@ function addEvent(title) {
 }
 try {
   const title = '巻き戻しテスト' + Date.now();
+  const boot0 = await health();
+  log('部屋の起動時刻（はじめ）', boot0 && new Date(boot0).toLocaleString('ja-JP'));
   const id = await addEvent(title);
+  log('予定を追加', id);
   await sleep(5000); // 巻き戻し先の時刻は「おおよそ」なので前後に余裕をとる
   const at = Date.now();
   await sleep(5000);
   const del = await admin({ op: 'del', col: 'events', id });
   if (del.status !== 200) throw new Error('del できません ' + del.status);
+  log('予定を削除、削除後の状態', JSON.stringify((await admin({ op: 'status' })).j));
   const r = await admin({ op: 'restore', at });
   if (r.status !== 200) throw new Error('restore できません ' + r.status + ' ' + JSON.stringify(r.j));
+  log('巻き戻しの返事', JSON.stringify(r.j));
   let back = false;
   for (let i = 0; i < 30 && !back; i++) { // 再起動を待つ（最大30秒）
     await sleep(1000);
     const list = await admin({ op: 'list', col: 'events' }).catch(() => null);
     back = !!list?.j?.docs?.some((d) => d.id === id);
   }
+  const boot1 = await health();
+  log('部屋の起動時刻（おわり）', boot1 && new Date(boot1).toLocaleString('ja-JP'), boot1 !== boot0 ? '→ 再起動した' : '→ 再起動していない');
+  log('おわりの状態', JSON.stringify((await admin({ op: 'status' })).j));
   // 後片付け：テストで足した予定はすべて消す
   const all = await admin({ op: 'list', col: 'events' });
   for (const d of all.j?.docs || []) if (String(d.v?.title || '').startsWith('巻き戻しテスト')) await admin({ op: 'del', col: 'events', id: d.id });
