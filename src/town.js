@@ -11,6 +11,8 @@ export class Town extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS docs (col TEXT NOT NULL, id TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (col, id))');
+    // ping には部屋を起こさずに pong と返す（無料枠の節約）
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
     this.peersTimer = null;
   }
@@ -161,6 +163,21 @@ export class Town extends DurableObject {
   async admin(req) {
     let body;
     try { body = await req.json(); } catch { return Response.json({ error: 'JSONで送ってください' }, { status: 400 }); }
+    // 巻き戻し：at（ミリ秒の時刻、30日以内）の状態に戻す。荒らされたときの最後の手段
+    if (body?.op === 'restore') {
+      const at = Number(body.at);
+      if (!Number.isFinite(at) || at > Date.now() || at < Date.now() - 30 * 864e5) return Response.json({ error: 'at は30日以内の過去の時刻です' }, { status: 400 });
+      let bookmark;
+      try {
+        bookmark = await this.ctx.storage.getBookmarkForTime(at);
+        await this.ctx.storage.onNextSessionRestoreBookmark(bookmark);
+      } catch (e) {
+        return Response.json({ error: 'この環境では巻き戻しが使えません（手元の試験環境では使えません）', detail: String(e?.message || e) }, { status: 501 });
+      }
+      for (const ws of this.ctx.getWebSockets()) { try { ws.close(1012, '巻き戻しのため再接続します'); } catch { /* 閉じ済み */ } }
+      setTimeout(() => this.ctx.abort('restore'), 0);
+      return Response.json({ ok: true, bookmark });
+    }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
     if (body.op === 'del' && typeof body.id === 'string') {

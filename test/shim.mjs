@@ -4,6 +4,9 @@ const host = process.argv[2] || 'localhost:8787';
 const store = new Map();
 globalThis.window = globalThis;
 globalThis.location = { protocol: 'http:', host };
+const ev = new EventTarget();
+globalThis.addEventListener = ev.addEventListener.bind(ev);
+globalThis.document = { visibilityState: 'visible', addEventListener: () => {} };
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
 
 async function load(tag) {
@@ -28,6 +31,10 @@ try {
   const unsub = db.collection('events').orderBy('at', 'desc').limit(200).onSnapshot((s) => { seenB = s.docs.map((d) => ({ id: d.id, ...d.data() })); });
   if (typeof unsub !== 'function') throw new Error('onSnapshot が購読をやめる関数を返しません');
 
+  let seenA = null;
+  da.collection('events').onSnapshot((s) => { seenA = s.docs; });
+  await until(() => seenA && seenB.length >= 0 && seenA, 3000, 'A がつながった状態');
+  await new Promise((r) => setTimeout(r, 300));
   const title = '窓口テスト' + Date.now();
   const { id } = await da.collection('events').add({ place: 'goro', title, at: Date.now() });
   await until(() => seenB.some((e) => e.id === id && e.title === title), 3000, 'B に予定が届く状態');

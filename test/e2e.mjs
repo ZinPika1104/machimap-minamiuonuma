@@ -43,6 +43,10 @@ try {
   B.send({ t: 'set', col: 'secrets', id: 'x', v: {}, rid: 2 });
   await B.wait((m) => m.t === 'err' && m.rid === 2, 2000, '知らない種類への err');
 
+  B.send('ping');
+  const pong = await new Promise((res) => { const f = (e) => { if (e.data === 'pong') { B.ws.removeEventListener('message', f); res(true); } }; B.ws.addEventListener('message', f); setTimeout(() => res(false), 2000); });
+  if (!pong) throw new Error('ping に pong が返りません');
+
   B.send('not json');
   await new Promise((r) => setTimeout(r, 300));
   if (B.ws.readyState !== WebSocket.OPEN) throw new Error('壊れたデータで接続が切れました');

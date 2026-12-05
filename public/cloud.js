@@ -2,6 +2,9 @@
 (function () {
   if (!/^https?:$/.test(location.protocol)) return; // ファイルを直接開いたときはお試しモードのまま
   const TIMEOUT = 8000;
+  const PRES_EVERY = 1000;   // 位置は1秒に1回まで（最後の位置は必ず送る）
+  const PING_EVERY = 25000;  // つながっているかの確認
+  const STALE_AFTER = 40000; // これだけ何も届かなければ切れたとみなす
   const uid = (() => {
     try {
       let v = localStorage.getItem('machi-uid');
@@ -11,6 +14,7 @@
   })();
 
   let ws = null, ready = false, backoff = 1000, rid = 0, lastPres = null;
+  let presSentAt = 0, presTimer = null, lastSeen = 0, pingTimer = null, retryTimer = null;
   const queue = [];                 // つながる前に出したもの
   const pending = new Map();        // rid -> {res, rej, timer}
   const subs = new Map();           // col -> Set(cb)
@@ -23,6 +27,8 @@
     queue.push(s);
   }
   function request(m) {
+    // つながっていないときはすぐ失敗にする（あとで勝手に送られないように）
+    if (!ready) return Promise.reject(new Error('つながっていません。少し待ってからもう一度どうぞ'));
     return new Promise((res, rej) => {
       const id = ++rid;
       const timer = setTimeout(() => { pending.delete(id); rej(new Error('返事がありません')); }, TIMEOUT);
@@ -32,16 +38,31 @@
   }
   const snapOf = (docs) => ({ docs: docs.map((d) => ({ id: d.id, data: () => ({ ...d.v }) })) });
 
+  function sendPres() {
+    presTimer = null;
+    if (!ready || !lastPres) return;
+    presSentAt = Date.now();
+    raw({ t: 'pres', p: lastPres });
+  }
   function connect() {
+    clearTimeout(retryTimer); retryTimer = null;
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.addEventListener('open', () => {
-      ready = true; backoff = 1000;
+      ready = true; backoff = 1000; lastSeen = Date.now();
+      let pingAt = Date.now();
+      clearInterval(pingTimer);
+      pingTimer = setInterval(() => { // 5秒ごとに見回る
+        const now = Date.now();
+        if (now - lastSeen >= STALE_AFTER) { try { ws.close(); } catch { /* 閉じ済み */ } return; }
+        if (now - pingAt >= PING_EVERY) { pingAt = now; try { ws.send('ping'); } catch { /* 閉じ済み */ } }
+      }, 5000);
       ws.send(JSON.stringify({ t: 'hello', uid }));
       for (const col of subs.keys()) ws.send(JSON.stringify({ t: 'sub', col }));
-      if (lastPres) ws.send(JSON.stringify({ t: 'pres', p: lastPres }));
+      if (lastPres) { presSentAt = Date.now(); ws.send(JSON.stringify({ t: 'pres', p: lastPres })); }
       while (queue.length) ws.send(queue.shift());
     });
     ws.addEventListener('message', (e) => {
+      lastSeen = Date.now();
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'snap') {
         cache.set(m.col, m.docs);
@@ -54,14 +75,23 @@
         m.t === 'ok' ? p.res(m) : p.rej(new Error(m.msg || '書き込めませんでした'));
       }
     });
+    const me = ws;
     ws.addEventListener('close', () => {
-      ready = false;
+      if (me !== ws) return; // もう新しい接続に切り替わっている
+      ready = false; clearInterval(pingTimer);
       for (const [id, p] of pending) { clearTimeout(p.timer); p.rej(new Error('つながりが切れました')); pending.delete(id); }
-      setTimeout(connect, backoff);
+      retryTimer = setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 15000);
     });
   }
   connect();
+  // 電波が戻った・画面に戻ったときは、切れていれば待たずにつなぎ直す
+  function wake() {
+    if (ready && Date.now() - lastSeen > STALE_AFTER) { try { ws.close(); } catch { /* 閉じ済み */ } }
+    if (!ready && retryTimer) { backoff = 1000; connect(); }
+  }
+  addEventListener('online', wake);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
 
   function docRef(col, id) {
     return {
@@ -87,7 +117,14 @@
   }
   const db = { collection, doc: (path) => { const [col, id] = String(path).split('/'); return docRef(col, id); } };
   const room = {
-    presence(p) { lastPres = p; if (ready) raw({ t: 'pres', p }); return Promise.resolve(); },
+    presence(p) {
+      lastPres = p;
+      if (ready && !presTimer) {
+        const wait = PRES_EVERY - (Date.now() - presSentAt);
+        if (wait <= 0) sendPres(); else presTimer = setTimeout(sendPres, wait);
+      }
+      return Promise.resolve();
+    },
     onPeers(cb) { peerCbs.add(cb); return () => peerCbs.delete(cb); },
   };
   const user = { id: () => Promise.resolve(uid), can: () => Promise.resolve(true) };

@@ -12,11 +12,6 @@ describe('checkWrite', () => {
     expect(checkWrite('events', 'a'.repeat(81), {})).toBeTypeOf('string');
     expect(checkWrite('events', 'a'.repeat(80), {})).toBeNull();
   });
-  it('2,001バイトのデータは断る', () => {
-    const base = JSON.stringify({ t: '' }).length; // {"t":""} = 8
-    expect(checkWrite('events', 'a', { t: 'x'.repeat(2001 - base) })).toBeTypeOf('string');
-    expect(checkWrite('events', 'a', { t: 'x'.repeat(2000 - base) })).toBeNull();
-  });
   it('ふつうのオブジェクトでなければ断る', () => {
     expect(checkWrite('events', 'a', null)).toBeTypeOf('string');
     expect(checkWrite('events', 'a', [1])).toBeTypeOf('string');
@@ -24,6 +19,23 @@ describe('checkWrite', () => {
   });
   it('空の番号は断る', () => {
     expect(checkWrite('events', '', {})).toBeTypeOf('string');
+  });
+});
+
+describe('種類ごとの大きさの上限', () => {
+  const big = (n) => ({ t: 'x'.repeat(n - 8) }); // JSON にすると n バイト
+  it('members は500バイトまで', () => {
+    expect(checkWrite('members', 'a', big(500))).toBeNull();
+    expect(checkWrite('members', 'a', big(501))).toBeTypeOf('string');
+  });
+  it('clubs と events は1000バイトまで', () => {
+    expect(checkWrite('clubs', 'a', big(1000))).toBeNull();
+    expect(checkWrite('clubs', 'a', big(1001))).toBeTypeOf('string');
+    expect(checkWrite('events', 'a', big(1001))).toBeTypeOf('string');
+  });
+  it('joins は2000バイトまで', () => {
+    expect(checkWrite('joins', 'a', big(2000))).toBeNull();
+    expect(checkWrite('joins', 'a', big(2001))).toBeTypeOf('string');
   });
 });
 
