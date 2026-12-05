@@ -24,3 +24,13 @@ export function makeLimiter(max, ms, now = Date.now) {
     return true;
   };
 }
+
+/** 運営用の合言葉が一致するか（前後の空白・改行は無視。比べる時間を一定にする） */
+export function keyMatches(given, expected) {
+  const a = new TextEncoder().encode(String(given ?? '').trim());
+  const b = new TextEncoder().encode(String(expected ?? '').trim());
+  if (!b.length || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  return d === 0;
+}

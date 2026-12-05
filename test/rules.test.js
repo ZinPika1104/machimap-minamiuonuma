@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkWrite, makeLimiter, COLS } from '../src/rules.js';
+import { checkWrite, makeLimiter, COLS, keyMatches } from '../src/rules.js';
 
 describe('checkWrite', () => {
   it('ふつうの予定は通す', () => {
@@ -57,5 +57,15 @@ describe('makeLimiter', () => {
     ok(); ok(); ok();
     now = 1001;
     expect(ok()).toBe(true);
+  });
+});
+
+describe('keyMatches', () => {
+  it('同じ合言葉なら通す', () => { expect(keyMatches('abc', 'abc')).toBe(true); });
+  it('前後の改行や空白は無視する', () => { expect(keyMatches('abc', 'abc\n')).toBe(true); expect(keyMatches(' abc', 'abc')).toBe(true); });
+  it('違う合言葉・空の合言葉は断る', () => {
+    expect(keyMatches('abd', 'abc')).toBe(false);
+    expect(keyMatches('', '')).toBe(false);
+    expect(keyMatches('abc', undefined)).toBe(false);
   });
 });
