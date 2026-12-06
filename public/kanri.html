@@ -68,7 +68,7 @@
     <div id="accs"></div>
 
     <h2 id="clubT">クラブ <small id="clubN"></small></h2>
-    <p class="note">IDを作っていない人は、ここでクラブから外せます。クラブを消すと、メンバーの記録も一緒に消えます。</p>
+    <p class="note">メンバーを外したり、代表・副代表・メンバーを切り替えたりできます。代表にした人は、マップの中でも承認・外す・副代表にするができます。クラブを消すと、メンバーの記録も一緒に消えます。「読書会」はマップに組み込みのクラブなので、消せません（代表もここで決めます）。</p>
     <div id="clubs"></div>
 
     <h2 id="evT">予定 <small id="evN"></small></h2>
@@ -84,6 +84,8 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const day = (t) => (t ? new Date(t).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
   const ROLES = { leader: '代表', sub: '副代表', member: 'メンバー', pending: '申請中' };
+  // マップに組み込みのクラブ（共有データにクラブの記録がない）。マップ側の FIXED_CLUBS と合わせる
+  const FIXED = [{ id: 'c-dokusho', v: { name: '読書会', at: 0 }, fixed: true }];
   function say(text, ok = true) { const m = $('#msg'); m.textContent = text; m.className = ok ? 'ok' : 'ng'; }
 
   async function admin(body) {
@@ -119,14 +121,18 @@
       <td>${x.clubs.length ? x.clubs.map((c) => `${esc(c.club)}（${ROLES[c.role] || esc(c.role)}）`).join('<br>') : '—'}</td>
       <td class="acts"><button data-act="pushtest" data-aid="${esc(x.aid)}">試しに通知</button><button data-act="reset" data-aid="${esc(x.aid)}">あいことばを付け直す</button><button class="warn" data-act="delacct" data-aid="${esc(x.aid)}">IDを消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">まだIDはありません</p>';
 
-    const C = data.clubs;
+    const C = FIXED.concat(data.clubs.filter((c) => !FIXED.some((f) => f.id === c.id)));
     $('#clubN').textContent = C.length + '件';
     $('#clubs').innerHTML = C.length ? `<table><thead><tr><th scope="col">クラブ</th><th scope="col">メンバー</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${C.map((c) => {
       const ms = data.members.filter((m) => m.v.club === c.id);
-      return `<tr><td><b>${esc(c.v.name)}</b><br><span class="note">${day(c.v.at)}</span></td>
-      <td>${ms.length ? `<ul class="mems">${ms.map((m) => `<li><span class="dot" style="background:${esc(m.v.col || '#fff')}"></span>${esc(m.v.nick)}（${ROLES[m.v.role] || esc(m.v.role)}）<button class="warn" data-act="kick" data-id="${esc(m.id)}" data-nick="${esc(m.v.nick)}">外す</button></li>`).join('')}</ul>` : '—'}</td>
-      <td class="acts"><button class="warn" data-act="delclub" data-id="${esc(c.id)}" data-name="${esc(c.v.name)}">クラブを消す</button></td></tr>`;
-    }).join('')}</tbody></table>` : '<p class="empty">いまはクラブはありません（最初からある「読書会」はマップに組み込みなので、ここには出ません）</p>';
+      const order = ['leader', 'sub', 'member', 'pending'];
+      ms.sort((a, b) => order.indexOf(a.v.role) - order.indexOf(b.v.role) || (a.v.at || 0) - (b.v.at || 0));
+      const roleBtns = (m) => ['leader', 'sub', 'member'].filter((r) => r !== m.v.role).map((r) => `<button data-act="role" data-role="${r}" data-id="${esc(m.id)}" data-nick="${esc(m.v.nick)}">${r === 'member' && m.v.role === 'pending' ? '承認' : ROLES[r] + 'にする'}</button>`).join('');
+      return `<tr><td><b>${esc(c.v.name)}</b>${c.fixed ? '<br><span class="note">マップに組み込み</span>' : `<br><span class="note">${day(c.v.at)}</span>`}</td>
+      <td>${ms.length ? `<ul class="mems">${ms.map((m) => `<li style="flex-wrap:wrap"><span class="dot" style="background:${esc(m.v.col || '#fff')}"></span>${esc(m.v.nick)}（${ROLES[m.v.role] || esc(m.v.role)}）${roleBtns(m)}<button class="warn" data-act="kick" data-id="${esc(m.id)}" data-nick="${esc(m.v.nick)}">外す</button></li>`).join('')}</ul>` : '—'}
+      <form class="addm" data-club="${esc(c.id)}" data-name="${esc(c.v.name)}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input name="aid" placeholder="ID" aria-label="${esc(c.v.name)}に入れるID" required autocapitalize="none" spellcheck="false" style="min-height:36px;width:9em"><select name="role" aria-label="役割" style="font:inherit;border:2px solid var(--ink);border-radius:10px;min-height:36px;min-width:7.5em"><option value="member">メンバー</option><option value="sub">副代表</option><option value="leader">代表</option></select><button>このIDを入れる</button></form></td>
+      <td class="acts">${c.fixed ? '<span class="note">消せません</span>' : `<button class="warn" data-act="delclub" data-id="${esc(c.id)}" data-name="${esc(c.v.name)}">クラブを消す</button>`}</td></tr>`;
+    }).join('')}</tbody></table>` : '<p class="empty">いまはクラブはありません</p>';
 
     const E = [...data.events].sort((a, b) => (b.v.at || 0) - (a.v.at || 0));
     $('#evN').textContent = E.length + '件';
@@ -150,6 +156,14 @@
     if (!Number.isInteger(max) || max < 1 || max > 500) { say('回数は1〜500の整数で入れてください', false); return; }
     b.disabled = true;
     try { await admin({ op: 'push-max', max }); say(`通知は街全体で24時間に${max}回までにしました`); await load(); }
+    catch (err) { say(err.message, false); b.disabled = false; }
+  });
+  $('#body').addEventListener('submit', async (e) => {
+    const f = e.target.closest('form.addm'); if (!f) return;
+    e.preventDefault();
+    const aid = f.aid.value.trim(), role = f.role.value, b = f.querySelector('button');
+    b.disabled = true;
+    try { await admin({ op: 'setrole', club: f.dataset.club, aid, role }); say(`ID「${aid}」を「${f.dataset.name}」の${ROLES[role]}にしました`); await load(); }
     catch (err) { say(err.message, false); b.disabled = false; }
   });
   $('#reload').addEventListener('click', async () => { try { await load(); say('最新の状態にしました'); } catch (err) { say(err.message, false); } });
@@ -183,6 +197,12 @@
         b.disabled = true;
         await admin({ op: 'del', col: 'members', id });
         say(`「${nick}」さんをクラブから外しました`);
+      } else if (act === 'role') {
+        const role = b.dataset.role;
+        if (role === 'leader' && !confirm(`「${nick}」さんを代表にしますか？\nいまの代表は副代表になります。`)) return;
+        b.disabled = true;
+        await admin({ op: 'setrole', id, role });
+        say(`「${nick}」さんを${ROLES[role]}にしました`);
       } else if (act === 'delclub') {
         if (!confirm(`クラブ「${name}」を消しますか？\nメンバーの記録も消えます。元に戻せません。`)) return;
         b.disabled = true;

@@ -12,6 +12,7 @@ const MAX_ACCTS = 3000;
 const MAX_PUSH_SUBS = 3000;
 const PUSH_BATCH = 10; // 1回のタイマーで送る台数（無料プランの上限に合わせて小さく区切る）
 const PUSH_SUBJECT = 'https://machimap-minamiuonuma.otayuki1104.workers.dev';
+const FIXED_CLUB_IDS = ['c-dokusho']; // マップに組み込みのクラブ（共有データにクラブの記録がない）
 const FAIL_MAX = 5, FAIL_WINDOW = 10 * 60_000; // 同じIDで間違えられるのは10分に5回まで
 
 export class Town extends DurableObject {
@@ -413,6 +414,33 @@ export class Town extends DurableObject {
       const n = this.enqueue({ title: 'まちマップ南魚沼', body: '通知のテストです。これが見えたら通知は届いています。', url: '/' }, 'SELECT endpoint FROM push_subs WHERE uid = ?', row.uid);
       return Response.json({ ok: true, devices: n });
     }
+    // クラブの役割を変える（代表・副代表・メンバー）。id＝メンバーの記録、または club＋aid（そのIDをクラブに入れる）
+    // マップに組み込みのクラブ（読書会など）は代表がいないので、運営がここで決める
+    if (body?.op === 'setrole') {
+      const role = body.role;
+      if (!['leader', 'sub', 'member'].includes(role)) return Response.json({ error: 'role は leader・sub・member です' }, { status: 400 });
+      let mid = typeof body.id === 'string' ? body.id : null, cur = mid ? this.getDoc('members', mid) : null;
+      if (mid && !cur) return Response.json({ error: 'そのメンバーはいません' }, { status: 404 });
+      if (!mid) {
+        const club = String(body.club || '');
+        if (!FIXED_CLUB_IDS.includes(club) && !this.getDoc('clubs', club)) return Response.json({ error: 'そのクラブはありません' }, { status: 404 });
+        const a = checkAid(body.aid);
+        if (a.error) return Response.json({ error: a.error }, { status: 400 });
+        const row = this.sql.exec('SELECT uid, prof FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+        if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
+        mid = club + '_' + row.uid;
+        const prof = row.prof ? JSON.parse(row.prof) : {};
+        cur = this.getDoc('members', mid) || { club, uid: row.uid, nick: String(prof?.nick || 'ゲスト').slice(0, 10), col: String(prof?.col || '#9aa0b5').slice(0, 16), at: Date.now() };
+      }
+      if (role === 'leader') { // 代表は1人。今の代表は副代表にする
+        for (const d of this.rows('members')) if (d.v.club === cur.club && d.v.role === 'leader' && d.id !== mid) this.put('members', d.id, { ...d.v, role: 'sub' });
+        const c = this.getDoc('clubs', cur.club);
+        if (c) this.put('clubs', cur.club, { ...c, leader: cur.uid, nick: cur.nick });
+      }
+      this.put('members', mid, { ...cur, role });
+      this.broadcastSnap('members'); this.broadcastSnap('clubs');
+      return Response.json({ ok: true, id: mid, role });
+    }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
     if (body.op === 'del' && typeof body.id === 'string') {
@@ -420,6 +448,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・push-status・push-pause・push-max・push-test です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・push-status・push-pause・push-max・push-test・setrole です' }, { status: 400 });
   }
 }
