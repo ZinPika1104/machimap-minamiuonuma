@@ -714,7 +714,7 @@ function yay(m){const el=$('#yay');el.querySelector('b').textContent=`🎉 レ�
 window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();checkTut()});
 /* 読書会チュートリアル：一度も読書会に入ったことがない人は、入るまで先に進めない（飛ばせない。2026-12-06 社長） */
 const TUT_CLUB='c-dokusho';
-function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')&&clubMembers(TUT_CLUB).length<CLUB_CAP} // 読書会が満員なら止めない（入れないまま閉じ込めないため）
+function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')&&clubMembers(TUT_CLUB).length<capOf(TUT_CLUB)} // 読書会が満員なら止めない（入れないまま閉じ込めないため）
 function checkTut(){const on=tutNeeded(),el=$('#tut');if(on===el.classList.contains('open'))return;el.classList.toggle('open',on);document.body.classList.toggle('tut',on);
  if(on){$('#tutT').textContent=`ようこそ、${prof?.nick||'ゲスト'}さん（Lv${window.machiPts.last.lv}）`;setTimeout(()=>$('#tutGo').focus(),50)}}
 function goDokusho(){const c=clubOf(TUT_CLUB);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
@@ -796,7 +796,7 @@ function openPlot(pl,keep){if(!pl)return;{const c=clubAt(pl);if(c){openClub(c,ke
   if(dr&&$('#kT')){$('#kT').value=dr.t;$('#kD').value=dr.d;$('#kH').value=dr.h}if(cd&&$('#cN')){$('#cN').value=cd.n;$('#cM').value=cd.m;$('#cJ').value=cd.j;$('#cA').value=cd.a}}}
 
 /* ---------- クラブ（クランのような仲間の集まり） ---------- */
-const CLUB_CAP=50,MY_MAX=3,ROLES={leader:'代表',sub:'副代表',member:'メンバー',pending:'申請中'};
+const CLUB_CAP=50,MY_MAX=3,capOf=id=>id==='c-dokusho'?200:CLUB_CAP,/* 読書会だけ定員200人（街の全員を案内するため。2026-12-06 社長） */ROLES={leader:'代表',sub:'副代表',member:'メンバー',pending:'申請中'};
 const JOINS={open:'だれでも入れる',approve:'代表の許可が必要',invite:'招待された人だけ'};
 const clubOf=id=>clubs.find(c=>c.id===id);
 const clubAt=pl=>pl&&clubs.find(c=>c.plot===pl.id);
@@ -828,7 +828,7 @@ async function createClub(){const pl=PLOTS.find(p=>'plot:'+p.id===openId);if(!pl
 async function joinByCode(){const c=clubOf(openId.slice(5));const v=$('#cCode').value.trim().toUpperCase();if(!c)return;
  if(v!==c.code){toast('招待コードがちがいます');return}await setMember(c,'member')}
 async function setMember(c,role){if(!db||!uid)return;if(myClubs().length>=MY_MAX&&!myRole(c.id)){toast(`入れるクラブは${MY_MAX}つまでです`);return}
- if(role!=='pending'&&clubMembers(c.id).length>=CLUB_CAP){toast('このクラブは満員です（50人）');return}
+ if(role!=='pending'&&clubMembers(c.id).length>=capOf(c.id)){toast(`このクラブは満員です（${capOf(c.id)}人）`);return}
  try{await db.doc('members/'+memId(c.id,uid)).set({club:c.id,uid,nick:(prof?.nick||'ゲスト').slice(0,10),col:prof?.col||pick,role,at:Date.now()});toast(role==='pending'?'参加を申請しました':'クラブに入りました！')}catch(err){toast('保存できませんでした')}}
 const isFixed=id=>FIXED_CLUBS.some(f=>f.id===id); // マップに組み込みのクラブ（代表は運営が管理用ページで決める）
 async function clubAct(act,cid,u){const c=clubOf(cid);if(!c||!db)return;const me_=myRole(cid),boss=me_==='leader',mgr=boss||me_==='sub';
@@ -854,11 +854,11 @@ function clubEvRow(e){const pl=e.plot&&PLOTS.find(p=>p.id===e.plot);const t=pl?(
 function openClub(c,keep){c=c&&clubOf(c.id);if(!c)return;openId='club:'+c.id;$('#panel').classList.add('open');
  const pl=PLOTS.find(p=>p.id===c.plot),an=pl?AREAS.find(a=>a.id===pl.area).name:'',ms=members.filter(m=>m.club===c.id),n=clubMembers(c.id).length,r=myRole(c.id),boss=r==='leader',mgr=boss||r==='sub';
  $('#pTitle').innerHTML=`<span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span> ${esc(c.name)}`;
- $('#pSub').textContent=`${an}エリアのクラブ｜代表：${isFixed(c.id)?(ms.find(m=>m.role==='leader')?.nick||c.nick):c.nick}｜${n} / ${CLUB_CAP}人｜${JOINS[c.join]}`;
+ $('#pSub').textContent=`${an}エリアのクラブ｜代表：${isFixed(c.id)?(ms.find(m=>m.role==='leader')?.nick||c.nick):c.nick}｜${n} / ${capOf(c.id)}人｜${JOINS[c.join]}`;
  const evs=events.filter(e=>e.club===c.id&&alive(e)),order=ms.slice().sort((a,b)=>['leader','sub','member','pending'].indexOf(a.role)-['leader','sub','member','pending'].indexOf(b.role)||a.at-b.at);
  let act='';
  if(!live)act='<p class="empty">共有モード（招待された人が開いたとき）でクラブに入れます。</p>';
- else if(!r){act=n>=CLUB_CAP?'<p class="empty">満員です（50人）</p>':c.join==='invite'?`<form id="fCode"><input id="cCode" maxlength="6" required placeholder="招待コード（6文字）" aria-label="招待コード"><button>招待コードで入る</button></form>`:`<button class="join" data-ca="join" data-cid="${esc(c.id)}">${c.join==='open'?'クラブに入る':'参加を申請する'}</button>`}
+ else if(!r){act=n>=capOf(c.id)?`<p class="empty">満員です（${capOf(c.id)}人）</p>`:c.join==='invite'?`<form id="fCode"><input id="cCode" maxlength="6" required placeholder="招待コード（6文字）" aria-label="招待コード"><button>招待コードで入る</button></form>`:`<button class="join" data-ca="join" data-cid="${esc(c.id)}">${c.join==='open'?'クラブに入る':'参加を申請する'}</button>`}
  else if(r==='pending')act=`<p class="m">参加を申請中です。代表の承認を待っています。</p><button class="del" data-ca="leave" data-cid="${esc(c.id)}">申請を取り消す</button>`;
  else act=`<p class="m" style="margin:0">あなたは「${ROLES[r]}」です。</p>`+(mgr&&c.join==='invite'?`<p class="note">招待コード：<b style="font-size:16px;letter-spacing:.1em">${esc(c.code)}</b>（入ってほしい人に伝えてね）</p>`:'')+`<button class="del" data-ca="leave" data-cid="${esc(c.id)}">${boss&&n<=1&&!isFixed(c.id)?'クラブをたたむ':'クラブを抜ける'}</button>`;
  const memRow=m=>{let a='';if(mgr&&m.uid!==uid){if(m.role==='pending')a=`<button class="sbtn pri" data-ca="ok" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">承認</button><button class="sbtn" data-ca="no" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">断る</button>`;
