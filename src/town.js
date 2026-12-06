@@ -60,6 +60,10 @@ export class Town extends DurableObject {
   memberDocs(uid) {
     return this.sql.exec("SELECT id, v FROM docs WHERE col = 'members' AND json_extract(v, '$.uid') = ?", uid).toArray().map((r) => ({ id: r.id, v: JSON.parse(r.v) }));
   }
+  /** その本人の番号でIDが作られているか（IDは必須。2026-12-06 社長） */
+  hasAcct(uid) {
+    return !!uid && this.sql.exec('SELECT 1 FROM accounts WHERE uid = ?', uid).toArray().length > 0;
+  }
   count(col) {
     return this.sql.exec('SELECT COUNT(*) AS n FROM docs WHERE col = ?', col).one().n;
   }
@@ -115,6 +119,7 @@ export class Town extends DurableObject {
         }
         case 'pres': {
           if (!this.lim(ws).pres()) return; // 多すぎる位置は捨てる
+          if (!this.hasAcct(att.uid)) return; // IDのない機械は街を歩けない（眺めるだけ）
           const p = m.p;
           if (!p || typeof p !== 'object' || Array.isArray(p) || JSON.stringify(p).length > MAX_PRES_BYTES) return;
           att.presence = p;
@@ -125,7 +130,7 @@ export class Town extends DurableObject {
         }
         case 'set': case 'update': case 'add': case 'del':
           return this.write(ws, m, reply, fail);
-        case 'acct-make': case 'acct-login': case 'acct-prof':
+        case 'acct-make': case 'acct-login': case 'acct-prof': case 'acct-del':
           return await this.account(ws, att, m, reply, fail);
         case 'push-sub': case 'push-unsub':
           return this.pushSub(ws, att, m, reply, fail);
@@ -139,6 +144,7 @@ export class Town extends DurableObject {
 
   write(ws, m, reply, fail) {
     if (!this.lim(ws).write()) return fail('書き込みが多すぎます。少し待ってください');
+    if (!this.hasAcct(ws.deserializeAttachment()?.uid)) return fail('IDを作るか、IDで入ってから使えます');
     const col = m.col;
     if (m.t === 'del') {
       const err = checkWrite(col, m.id, {});
@@ -176,7 +182,7 @@ export class Town extends DurableObject {
     const ep = sub?.endpoint, p = sub?.keys?.p256dh, a = sub?.keys?.auth;
     if (!allowedEndpoint(ep)) return fail('この通知の送り先は使えません');
     if (typeof p !== 'string' || !/^[A-Za-z0-9_-]{80,100}$/.test(p) || typeof a !== 'string' || !/^[A-Za-z0-9_-]{16,32}$/.test(a)) return fail('通知の鍵が正しくありません');
-    if (!att.uid) return fail('つながり直してからもう一度どうぞ');
+    if (!this.hasAcct(att.uid)) return fail('IDを作るか、IDで入ってから使えます');
     const had = this.sql.exec('SELECT 1 FROM push_subs WHERE endpoint = ?', ep).toArray().length;
     if (!had && this.sql.exec('SELECT COUNT(*) AS n FROM push_subs').one().n >= MAX_PUSH_SUBS) return fail('これ以上は登録できません');
     this.sql.exec('INSERT INTO push_subs (endpoint, p256dh, auth, uid, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, uid = excluded.uid, at = excluded.at', ep, p, a, att.uid, Date.now());
@@ -268,6 +274,13 @@ export class Town extends DurableObject {
       this.sql.exec('INSERT INTO accounts (aid, uid, rec, prof, at) VALUES (?, ?, ?, ?, ?)', a.aid, att.uid, JSON.stringify(rec), JSON.stringify(this.cleanProf(m.prof)), Date.now());
       return reply({ t: 'ok', aid: a.aid });
     }
+    if (m.t === 'acct-del') { // 自分のIDを消す（いま入っている本人が、あいことばを入れ直したときだけ）
+      if (typeof m.pass !== 'string' || m.pass.length > 64) return fail('IDかあいことばが違います');
+      const row = this.sql.exec('SELECT uid, rec FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+      if (!row || row.uid !== att.uid || !(await verifyPass(m.pass, JSON.parse(row.rec)))) return fail('IDかあいことばが違います');
+      const r = this.deleteAccount(a.aid, row.uid);
+      return reply({ t: 'ok', ...r });
+    }
     // acct-login
     if (typeof m.pass !== 'string' || m.pass.length > 64) return fail('IDかあいことばが違います');
     const now = Date.now();
@@ -282,6 +295,20 @@ export class Town extends DurableObject {
     ws.serializeAttachment(att);
     this.schedulePeers();
     return reply({ t: 'ok', aid: a.aid, uid: row.uid, prof: row.prof ? JSON.parse(row.prof) : null });
+  }
+  /** IDを消す。入っていたクラブと「行きたい」の記録・通知の登録も消し、入っている機械にはぬけてもらう */
+  deleteAccount(aid, uid) {
+    const mem = this.memberDocs(uid);
+    const lead = mem.filter((d) => d.v.role === 'leader').map((d) => this.getDoc('clubs', d.v.club)?.name).filter(Boolean);
+    for (const d of mem) this.remove('members', d.id);
+    const hadJoins = !!this.getDoc('joins', uid);
+    this.remove('joins', uid);
+    this.sql.exec('DELETE FROM accounts WHERE aid = ?', aid);
+    this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', aid);
+    this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
+    this.broadcastSnap('members'); this.broadcastSnap('joins');
+    for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, { t: 'acct-gone' });
+    return { members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead };
   }
   async webSocketClose(ws, code) {
     try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch { /* すでに閉じている */ }
@@ -339,17 +366,7 @@ export class Town extends DurableObject {
       if (a.error) return Response.json({ error: a.error }, { status: 400 });
       const row = this.sql.exec('SELECT uid FROM accounts WHERE aid = ?', a.aid).toArray()[0];
       if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
-      const mem = this.memberDocs(row.uid);
-      const lead = mem.filter((d) => d.v.role === 'leader').map((d) => this.getDoc('clubs', d.v.club)?.name).filter(Boolean);
-      for (const d of mem) this.remove('members', d.id);
-      const hadJoins = !!this.getDoc('joins', row.uid);
-      this.remove('joins', row.uid);
-      this.sql.exec('DELETE FROM accounts WHERE aid = ?', a.aid);
-      this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', a.aid);
-      this.sql.exec('DELETE FROM push_subs WHERE uid = ?', row.uid);
-      this.broadcastSnap('members'); this.broadcastSnap('joins');
-      for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === row.uid) this.safeSend(w, { t: 'acct-gone' });
-      return Response.json({ ok: true, members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead });
+      return Response.json({ ok: true, ...this.deleteAccount(a.aid, row.uid) });
     }
     // あいことばを忘れた人のために、運営があいことばを付け直す（本人確認は対面などで）
     if (body?.op === 'resetpass') {

@@ -642,9 +642,12 @@ function toast(t){const el=document.createElement('div');el.className='toast pil
 
 /* ---------- 自分の設定 ---------- */
 let pick=prof?.col||COLS[Math.floor(Math.random()*COLS.length)];
-function setupOpen(){acMode=null;renderAcct();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
+function setupOpen(){acMode=needId()?'make':null;renderAcct();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
 $('#cols').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;pick=b.dataset.c;[...$('#cols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===pick))});
-$('#setupF').addEventListener('submit',e=>{e.preventDefault();prof={nick:$('#nick').value.trim().slice(0,10)||'ゲスト',col:pick};store.set('machi-prof',prof);$('#setup').classList.remove('open');showMe();push();window.machiAcct?.saveProf(prof)});
+/* IDは必須（2026-12-06 社長）。Cloudflare版でIDがない機械は、IDを作るか入るまで街に入れない。お試しモードは今まで通り */
+const needId=()=>!!window.machiAcct&&!trial&&!window.machiAcct.current();
+function idGate(){if(!needId())return false;if(!acMode)acMode='make';renderAcct();$('#acct').scrollIntoView({block:'nearest'});const e=$('#acErr');if(e)e.textContent='まちに入るには、IDを作るか、IDで入ってね';setTimeout(()=>$('#acId')?.focus(),50);return true}
+$('#setupF').addEventListener('submit',e=>{e.preventDefault();prof={nick:$('#nick').value.trim().slice(0,10)||'ゲスト',col:pick};store.set('machi-prof',prof);if(idGate())return;$('#setup').classList.remove('open');showMe();push();window.machiAcct?.saveProf(prof)});
 
 /* ---------- 通知（新しい予定が立ったら、マップを閉じていても知らせる。Cloudflare版のみ） ---------- */
 async function renderPush(){const P=window.machiPush,el=$('#pushBox');if(!P||trial){el.hidden=true;return}
@@ -657,11 +660,11 @@ $('#pushBox').addEventListener('click',async e=>{const P=window.machiPush,b=e.ta
  try{if(b.id==='puOn'){await P.enable();toast('通知を受け取ります')}else{await P.disable();toast('通知を止めました')}await renderPush()}
  catch(err){b.disabled=false;$('#puErr').textContent=err?.message||'うまくいきませんでした'}});
 
-/* ---------- IDとあいことば（任意。ほかの機械でも同じ人として入る） ---------- */
+/* ---------- IDとあいことば（必須。ほかの機械でも同じ人として入る） ---------- */
 let acMode=null;
 function renderAcct(){const A=window.machiAcct,el=$('#acct');if(!A||trial){el.hidden=true;return}el.hidden=false;const cur=A.current();
  if(cur){el.innerHTML=`<h3 id="acT" style="margin:0 0 6px;font-size:16px">ID：<b>${esc(cur)}</b> で入っています</h3><p>ほかの機械（携帯やパソコン）でも、このIDとあいことばで入ると同じ人になります。クラブも共通です。</p><button type="button" id="acOut">この機械からぬける</button>`;return}
- el.innerHTML=`<h3 id="acT" style="margin:0 0 6px;font-size:16px">ほかの機械でも使う（なくてもOK）</h3><p>パソコンと携帯で同じ人として入りたいときは、IDとあいことばを作ってね。メールアドレスは要りません。</p>
+ el.innerHTML=`<h3 id="acT" style="margin:0 0 6px;font-size:16px">IDを作る（まちに入るのに必要）</h3><p>はじめての人は「IDを作る」、もうIDがある人は「IDで入る」。パソコンと携帯で同じIDを使うと、同じ人として入れます。メールアドレスは要りません。</p>
  <div class="acBtns"><button type="button" data-ac="make" aria-pressed="${acMode==='make'}">IDを作る</button><button type="button" data-ac="login" aria-pressed="${acMode==='login'}">IDで入る</button></div>
  ${acMode?`<form id="acF" autocomplete="on"><input id="acId" name="username" autocomplete="username" maxlength="16" placeholder="ID（半角の英数字と _ で3〜16文字）" aria-label="ID" required autocapitalize="none" spellcheck="false">
   <input id="acPw" name="password" type="password" autocomplete="${acMode==='make'?'new-password':'current-password'}" maxlength="64" placeholder="あいことば（8文字以上）" aria-label="あいことば" required>
@@ -674,7 +677,7 @@ $('#acct').addEventListener('submit',async e=>{e.preventDefault();const A=window
  if(pw.length<8){err.textContent='あいことばは8文字以上です';return}
  if(acMode==='make'&&pw!==$('#acPw2').value){err.textContent='あいことばが1回目と違います';return}
  btn.disabled=true;
- try{if(acMode==='make'){const nick=($('#nick').value.trim()||prof?.nick||'ゲスト').slice(0,10);await A.make(id,pw,{nick,col:pick});acMode=null;renderAcct();toast('IDを作りました')}
+ try{if(acMode==='make'){const nick=($('#nick').value.trim()||prof?.nick||'ゲスト').slice(0,10);await A.make(id,pw,{nick,col:pick});acMode=null;renderAcct();renderPush();prof={nick,col:pick};store.set('machi-prof',prof);$('#setup').classList.remove('open');showMe();push();toast('IDを作りました。ようこそ、南魚沼へ')}
   else{await A.login(id,pw);err.textContent='入りました。読み込み直しています…'}}
  catch(x){err.textContent=x.message||'うまくいきませんでした';btn.disabled=false}});
 $('#me').onclick=setupOpen;
@@ -1025,13 +1028,13 @@ function startIntro(){inIntro=true;si=0;timers.forEach(clearTimeout);timers=[];c
 function endIntro(){if(!inIntro)return;inIntro=false;clearInterval(typing);typing=null;timers.forEach(clearTimeout);timers=[];store.set('machi-intro',1);
  $('#intro').classList.add('out');setTimeout(()=>{$('#intro').hidden=true},900);
  {const u=PLACES.find(p=>p.id==='urasa');me.x=me.tx=u.x+u.w/2+.2;me.y=me.ty=u.y+u.d+.55}goArea('urasa');me.msg='着いた！';me.mt=Date.now();push();
- if(!prof)setupOpen();else toast('ようこそ、南魚沼へ')}
+ if(!prof||needId())setupOpen();else toast('ようこそ、南魚沼へ')}
 $('#tb').addEventListener('click',e=>{if(e.target.closest('#tbForm'))return;next()});
 $('#skip').onclick=endIntro;
 addEventListener('keydown',e=>{if(!inIntro||e.target.closest?.('input,#tbForm'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();next()}});
 $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
 
-if(!store.get('machi-intro'))startIntro();else if(!prof)setupOpen();
+if(!store.get('machi-intro'))startIntro();else if(!prof||needId())setupOpen();
 requestAnimationFrame(loop);
 setTimeout(connect,0);setTimeout(()=>{if(!events.length&&!live&&!db)useSample()},2500);
 }

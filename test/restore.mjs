@@ -4,11 +4,17 @@ const admin = (body) => fetch(base + '/admin', { method: 'POST', headers: { 'x-a
 const health = () => fetch(base + '/health').then((r) => r.json()).then((j) => j.bootAt).catch(() => null);
 const log = (...a) => console.log('  ・', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const testIds = [];
 function addEvent(title) {
   return new Promise((res, rej) => {
     const ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'add', col: 'events', v: { place: 'goro', title, at: 1, notify: false }, rid: 1 }));
-    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.rid === 1) { ws.close(); m.t === 'ok' ? res(m.id) : rej(new Error(m.msg)); } };
+    const aid = 't_r' + Date.now().toString(36); // IDは必須なので、テスト用のIDを作る（最後に消す）
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', uid: 'restore-' + aid })); ws.send(JSON.stringify({ t: 'acct-make', aid, pass: 'restore-' + crypto.randomUUID(), rid: 0 })); };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.rid === 0) { if (m.t !== 'ok') return rej(new Error(m.msg)); testIds.push(aid); ws.send(JSON.stringify({ t: 'add', col: 'events', v: { place: 'goro', title, at: 1, notify: false }, rid: 1 })); }
+      if (m.rid === 1) { ws.close(); m.t === 'ok' ? res(m.id) : rej(new Error(m.msg)); }
+    };
     setTimeout(() => rej(new Error('add が返りません')), 3000);
   });
 }
@@ -41,6 +47,7 @@ try {
   // 後片付け：テストで足した予定はすべて消す
   const all = await admin({ op: 'list', col: 'events' });
   for (const d of all.j?.docs || []) if (String(d.v?.title || '').startsWith('巻き戻しテスト')) await admin({ op: 'del', col: 'events', id: d.id });
+  for (const aid of testIds) await admin({ op: 'delacct', aid });
   if (!back) throw new Error('消した予定が戻っていません（テストの予定は片付けました）');
   console.log('RESTORE OK（テストの予定は片付けました）');
   process.exit(0);

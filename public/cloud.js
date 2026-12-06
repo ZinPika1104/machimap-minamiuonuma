@@ -154,6 +154,13 @@
       location.reload();
       return m.aid;
     },
+    // 自分のIDを消す（あいことばを入れ直す）。消したら、この機械は新しい人になる
+    async remove(aid, pass) {
+      await request({ t: 'acct-del', aid, pass });
+      ls.del('machi-aid');
+      ls.set('machi-uid', crypto.randomUUID());
+      location.reload();
+    },
     saveProf: (prof) => (ls.get('machi-aid') ? request({ t: 'acct-prof', prof }).catch(() => {}) : Promise.resolve()),
     logout() {
       ls.del('machi-aid');

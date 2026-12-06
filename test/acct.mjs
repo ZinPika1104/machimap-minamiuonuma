@@ -1,5 +1,5 @@
 // IDとあいことばを、部屋につないで確かめる。使い方：node test/acct.mjs ws://localhost:8787/ws
-// 注意：テスト用のIDが1つ残る（t_ で始まるID）。公開版では運営用の操作で消せないので、手元でだけ使う
+// テスト用のID（t_ で始まるID）は最後に自分で消す
 const url = process.argv[2];
 if (!url) { console.error('つなぎ先のURLを指定してください'); process.exit(1); }
 let rid = 0;
@@ -35,6 +35,9 @@ try {
   if (r.t !== 'err' || !r.msg.includes('使われています')) throw new Error('同じIDが2回作れました');
   r = await PC.ask({ t: 'acct-make', aid: aid + 'x', pass: 'yukiguni-2026' });
   if (r.t !== 'err' || !r.msg.includes('もうIDを作っています')) throw new Error('1台で2つ目のIDが作れました');
+  const aid2 = aid + 'h';
+  r = await OTHER.ask({ t: 'acct-make', aid: aid2, pass: 'hanako-2026', prof: { nick: HANA, col: '#3fa7ff' } }); // IDは必須なので、はなこも作る
+  if (r.t !== 'ok') throw new Error('はなこのIDを作れません ' + JSON.stringify(r));
   console.log('  ・ 作る：OK');
 
   // 入る
@@ -61,6 +64,19 @@ try {
   if (r.t !== 'err' || !r.msg.includes('待って')) throw new Error('5回まちがえても止まりません ' + JSON.stringify(r));
   console.log('  ・ 5回まちがえると10分止まる：OK');
 
+  // 自分のIDを消す：他人・違うあいことばでは消せない
+  r = await OTHER.ask({ t: 'acct-del', aid, pass: 'yukiguni-2026' });
+  if (r.t !== 'err') throw new Error('他人がIDを消せました');
+  r = await PC.ask({ t: 'acct-del', aid, pass: 'wrong-pass-x' });
+  if (r.t !== 'err') throw new Error('違うあいことばでIDを消せました');
+  r = await PC.ask({ t: 'acct-del', aid, pass: 'yukiguni-2026' });
+  if (r.t !== 'ok') throw new Error('自分のIDを消せません ' + JSON.stringify(r));
+  await PHONE.until((m) => m.t === 'acct-gone', 3000, '携帯への「ぬけてください」');
+  r = await PHONE.ask({ t: 'acct-login', aid, pass: 'yukiguni-2026' });
+  if (r.t !== 'err') throw new Error('消したIDで入れました');
+  r = await OTHER.ask({ t: 'acct-del', aid: aid2, pass: 'hanako-2026' });
+  if (r.t !== 'ok') throw new Error('はなこのIDを消せません');
+  console.log('  ・ 自分のIDを消す：OK');
   for (const c of [PC, PHONE, OTHER]) c.ws.close();
   console.log('ACCT OK', aid);
   process.exit(0);

@@ -11,12 +11,15 @@ function client(uid) {
   ws.addEventListener('message', (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (pend.has(m.rid)) { pend.get(m.rid)(m); pend.delete(m.rid); } });
   const open = new Promise((r) => ws.addEventListener('open', () => { ws.send(JSON.stringify({ t: 'hello', uid })); r(); }));
   const req = (m) => new Promise((res) => { const id = ++rid; pend.set(id, res); ws.send(JSON.stringify({ ...m, rid: id })); });
-  return { ws, open, req };
+  // IDは必須なので、テスト用のIDを作る（最後に運営用の操作で消す）
+  const aid = 't_' + Math.random().toString(36).slice(2, 12);
+  const ready = open.then(() => req({ t: 'acct-make', aid, pass: 'push-e2e-' + aid })).then((m) => { if (m.t !== 'ok') throw new Error('テスト用IDを作れません ' + m.msg); made.acct.push(aid); });
+  return { ws, open: ready, req };
 }
 const fakeSub = (n) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/machimap-test-${Date.now()}-${n}`, keys: { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
 const check = (ok, what) => { if (!ok) throw new Error('NG: ' + what); console.log('OK:', what); };
 
-const made = [];
+const made = []; made.acct = [];
 try {
   const key0 = await fetch(`http://${host}/push-key`).then((r) => r.text());
   check(/^B[A-Za-z0-9_-]{86}$/.test(key0), '/push-key が公開鍵を返す');
@@ -69,5 +72,6 @@ try {
   console.error(e.message); process.exitCode = 1;
 } finally {
   for (const id of made) await admin({ op: 'del', col: 'events', id });
+  for (const aid of made.acct) await admin({ op: 'delacct', aid });
   process.exit(process.exitCode || 0); // 途中で失敗しても、開いたままの接続で止まらない
 }
