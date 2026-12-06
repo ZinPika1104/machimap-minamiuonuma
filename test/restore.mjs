@@ -7,7 +7,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function addEvent(title) {
   return new Promise((res, rej) => {
     const ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'add', col: 'events', v: { place: 'goro', title, at: 1 }, rid: 1 }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'add', col: 'events', v: { place: 'goro', title, at: 1, notify: false }, rid: 1 }));
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.rid === 1) { ws.close(); m.t === 'ok' ? res(m.id) : rej(new Error(m.msg)); } };
     setTimeout(() => rej(new Error('add が返りません')), 3000);
   });

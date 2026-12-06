@@ -52,6 +52,9 @@ try {
   check(s3.subs >= 1 && s3.subs <= s0.subs + 1, '断られた宛先・壊れた鍵の宛先は片付き、立てた本人の分は残る');
   check(s3.last && s3.last.status !== 0, '送り先と通信できた');
 
+  const r4 = await B.req({ t: 'add', col: 'events', v: { place: 'goro', title: '通知テスト4', at: Date.now(), notify: false } });
+  made.push(r4.id);
+  check(r4.t === 'ok' && (await admin({ op: 'push-status' })).today === s3.today, '試験用の予定（notify:false）は通知しない');
   await admin({ op: 'push-pause', paused: true });
   const C = client('push-e2e-c-' + Date.now()); await C.open;
   const r3 = await C.req({ t: 'add', col: 'events', v: { place: 'goro', title: '通知テスト3', at: Date.now() } });

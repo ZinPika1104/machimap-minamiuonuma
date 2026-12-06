@@ -36,7 +36,7 @@ try {
   await until(() => seenA && seenB.length >= 0 && seenA, 3000, 'A がつながった状態');
   await new Promise((r) => setTimeout(r, 300));
   const title = '窓口テスト' + Date.now();
-  const { id } = await da.collection('events').add({ place: 'goro', title, at: Date.now() });
+  const { id } = await da.collection('events').add({ place: 'goro', title, at: Date.now(), notify: false });
   await until(() => seenB.some((e) => e.id === id && e.title === title), 3000, 'B に予定が届く状態');
 
   await da.doc('events/' + id).update({ title: title + '改' });

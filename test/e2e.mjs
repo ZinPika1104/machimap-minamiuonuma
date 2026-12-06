@@ -33,7 +33,7 @@ try {
   A.send({ t: 'sub', col: 'events' }); B.send({ t: 'sub', col: 'events' });
   await B.wait((m) => m.t === 'snap' && m.col === 'events', 2000, '最初の snap');
 
-  A.send({ t: 'add', col: 'events', v: { place: 'goro', title, at: 1 }, rid: 1 });
+  A.send({ t: 'add', col: 'events', v: { place: 'goro', title, at: 1, notify: false }, rid: 1 });
   const ok = await A.wait((m) => m.t === 'ok' && m.rid === 1, 2000, 'add の ok');
   await B.wait((m) => m.t === 'snap' && m.col === 'events' && m.docs.some((d) => d.v.title === title), 2000, '追加した予定');
 

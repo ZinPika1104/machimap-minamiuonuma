@@ -159,7 +159,7 @@ export class Town extends DurableObject {
     if (m.t !== 'update' && !this.getDoc(col, id) && this.count(col) >= COLS[col]) return fail('これ以上は登録できません');
     this.put(col, id, v);
     this.broadcastSnap(col);
-    if (m.t === 'add' && col === 'events') {
+    if (m.t === 'add' && col === 'events' && v.notify !== false) { // notify:false は試験用（通知しない）
       try { this.queueNotice(v, ws.deserializeAttachment()?.uid || ''); } catch { /* 通知に失敗しても予定は保存済み */ }
     }
     return reply({ t: 'ok', id });
