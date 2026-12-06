@@ -1,7 +1,7 @@
 // 街の部屋：共有データ（SQLite）と、いま街にいる人（接続ごとに保持）
 import { DurableObject } from 'cloudflare:workers';
 import { COLS, checkWrite, makeLimiter, keyMatches } from './rules.js';
-import { checkTarget } from './board.js';
+import { checkTarget, checkPostText, postsToday, POST_PER_DAY, MAX_POSTS, HIDE_AT } from './board.js';
 import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
 import { allowedEndpoint, sendPush } from './webpush.js';
 import { noticeFor, quotaOk, dokushoNotice, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
@@ -38,6 +38,8 @@ export class Town extends DurableObject {
     this.backfillPoints();
     // 掲示板：入場券（ID作成・ログインで配る。掲示板の操作で本人を確かめる）とリアクション
     try { this.sql.exec('ALTER TABLE accounts ADD COLUMN tok TEXT'); } catch { /* もうある */ }
+    this.sql.exec('CREATE TABLE IF NOT EXISTS board_posts (id TEXT PRIMARY KEY, uid TEXT NOT NULL, nick TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS board_reports (uid TEXT NOT NULL, post TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, post))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS board_reacts (uid TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, kind, target))');
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -166,6 +168,12 @@ export class Town extends DurableObject {
           return;
         case 'board-react':
           return this.boardReact(ws, att, m, reply, fail);
+        case 'board-post':
+          return this.boardPost(ws, att, m, reply, fail);
+        case 'board-del':
+          return this.boardDel(ws, att, m, reply, fail);
+        case 'board-report':
+          return this.boardReport(ws, att, m, reply, fail);
         default:
           return;
       }
@@ -366,7 +374,12 @@ export class Town extends DurableObject {
     for (const r of this.sql.exec("SELECT target, COUNT(*) AS n, MAX(uid = ?) AS me FROM board_reacts WHERE kind = 'tanoshimi' GROUP BY target", uid).toArray()) {
       tano[r.target] = { n: r.n, me: !!r.me };
     }
-    return { t: 'board', posts: [], tano };
+    const posts = this.sql.exec(`SELECT p.id, p.text, p.nick, p.at, p.uid = ? AS mine,
+        (SELECT COUNT(*) FROM board_reacts r WHERE r.kind = 'wakaru' AND r.target = p.id) AS n,
+        EXISTS (SELECT 1 FROM board_reacts r WHERE r.kind = 'wakaru' AND r.target = p.id AND r.uid = ?) AS me
+      FROM board_posts p WHERE p.hidden = 0 ORDER BY p.at DESC`, uid, uid).toArray()
+      .map((r) => ({ id: r.id, text: r.text, nick: r.nick, at: r.at, n: r.n, mine: !!r.mine, me: !!r.me }));
+    return { t: 'board', posts, tano };
   }
   broadcastBoard() {
     for (const ws of this.ctx.getWebSockets()) {
@@ -384,11 +397,52 @@ export class Town extends DurableObject {
     if (!this.boardOk(ws, att, fail)) return;
     const err = checkTarget(m.kind, m.target);
     if (err) return fail(err);
-    if (m.kind === 'wakaru') return fail('目安箱はもうすぐ使えるようになります'); // 第2弾で投稿があるときだけ通す
+    if (m.kind === 'wakaru' && !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ? AND hidden = 0', m.target).toArray().length) return fail('その投稿は見つかりません');
     if (m.on) this.sql.exec('INSERT OR IGNORE INTO board_reacts (uid, kind, target, at) VALUES (?, ?, ?, ?)', att.uid, m.kind, m.target, Date.now());
     else this.sql.exec('DELETE FROM board_reacts WHERE uid = ? AND kind = ? AND target = ?', att.uid, m.kind, m.target);
     reply({ t: 'ok' });
     this.broadcastBoard();
+  }
+
+  boardPost(ws, att, m, reply, fail) {
+    if (!this.boardOk(ws, att, fail)) return;
+    const c = checkPostText(m.text);
+    if (c.error) return fail(c.error);
+    const now = Date.now();
+    const mine = this.sql.exec('SELECT at FROM board_posts WHERE uid = ?', att.uid).toArray().map((r) => r.at);
+    if (postsToday(mine, now) >= POST_PER_DAY) return fail(`目安箱に書けるのは1日${POST_PER_DAY}件までです`);
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM board_posts').one().n >= MAX_POSTS) return fail('これ以上は書けません');
+    let nick = 'ゲスト';
+    try { nick = String(JSON.parse(this.sql.exec('SELECT prof FROM accounts WHERE uid = ?', att.uid).toArray()[0]?.prof || '{}')?.nick || 'ゲスト').slice(0, 10) || 'ゲスト'; } catch { /* 名前なし */ }
+    const id = crypto.randomUUID();
+    this.sql.exec('INSERT INTO board_posts (id, uid, nick, text, at) VALUES (?, ?, ?, ?, ?)', id, att.uid, nick, c.text, now);
+    try { this.award(att.uid, 'board', id); } catch { /* 点がつかなくても投稿は保存済み */ }
+    reply({ t: 'ok', id });
+    this.broadcastBoard();
+  }
+  /** 投稿と、それについたわかる・報告を消す */
+  removePost(id) {
+    this.sql.exec('DELETE FROM board_posts WHERE id = ?', id);
+    this.sql.exec("DELETE FROM board_reacts WHERE kind = 'wakaru' AND target = ?", id);
+    this.sql.exec('DELETE FROM board_reports WHERE post = ?', id);
+  }
+  boardDel(ws, att, m, reply, fail) {
+    if (!this.boardOk(ws, att, fail)) return;
+    if (typeof m.id !== 'string' || !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ? AND uid = ?', m.id, att.uid).toArray().length) return fail('自分の投稿だけ消せます');
+    this.removePost(m.id);
+    reply({ t: 'ok' });
+    this.broadcastBoard();
+  }
+  boardReport(ws, att, m, reply, fail) {
+    if (!this.boardOk(ws, att, fail)) return;
+    if (typeof m.id !== 'string' || !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ?', m.id).toArray().length) return fail('その投稿は見つかりません');
+    const added = this.sql.exec('INSERT OR IGNORE INTO board_reports (uid, post, at) VALUES (?, ?, ?)', att.uid, m.id, Date.now()).rowsWritten > 0;
+    const n = this.sql.exec('SELECT COUNT(*) AS n FROM board_reports WHERE post = ?', m.id).one().n;
+    // ちょうど3人目になったときだけ隠す（運営が戻した投稿は、それ以上の報告ではもう隠さない）
+    const hide = added && n === HIDE_AT && this.sql.exec('SELECT hidden FROM board_posts WHERE id = ?', m.id).one().hidden === 0;
+    if (hide) this.sql.exec('UPDATE board_posts SET hidden = 1 WHERE id = ?', m.id);
+    reply({ t: 'ok' }); // 隠れたかどうかは言わない
+    if (hide) this.broadcastBoard();
   }
 
   // ---- いま街にいる人 ----
@@ -478,7 +532,9 @@ export class Town extends DurableObject {
     this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', aid);
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM points WHERE uid = ?', uid);
+    for (const r of this.sql.exec('SELECT id FROM board_posts WHERE uid = ?', uid).toArray()) this.removePost(r.id);
     this.sql.exec('DELETE FROM board_reacts WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM board_reports WHERE uid = ?', uid);
     this.broadcastBoard();
     const ups = this.recentLvups();
     if (ups.some((x) => x.uid === uid)) { // 消したIDのレベルアップは流れる欄からも消す
@@ -643,6 +699,22 @@ export class Town extends DurableObject {
       this.broadcastSnap('members'); this.broadcastSnap('clubs');
       return Response.json({ ok: true, id: mid, role });
     }
+    // 掲示板（目安箱）：全投稿の一覧（隠れたものも。書いた人のID・報告の数・わかるの数つき）、隠す・戻す、消す
+    if (body?.op === 'board-list') {
+      const posts = this.sql.exec(`SELECT p.id, p.text, p.nick, p.at, p.hidden, a.aid,
+          (SELECT COUNT(*) FROM board_reports r WHERE r.post = p.id) AS reports,
+          (SELECT COUNT(*) FROM board_reacts r WHERE r.kind = 'wakaru' AND r.target = p.id) AS n
+        FROM board_posts p LEFT JOIN accounts a ON a.uid = p.uid ORDER BY p.at DESC`).toArray()
+        .map((r) => ({ id: r.id, text: r.text, nick: r.nick, at: r.at, hidden: !!r.hidden, aid: r.aid || '', reports: r.reports, n: r.n }));
+      return Response.json({ posts });
+    }
+    if (body?.op === 'board-hide' || body?.op === 'board-del') {
+      if (typeof body.id !== 'string' || !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ?', body.id).toArray().length) return Response.json({ error: 'その投稿はありません' }, { status: 404 });
+      if (body.op === 'board-del') this.removePost(body.id);
+      else this.sql.exec('UPDATE board_posts SET hidden = ? WHERE id = ?', body.hidden ? 1 : 0, body.id);
+      this.broadcastBoard();
+      return Response.json({ ok: true });
+    }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
     if (body.op === 'del' && typeof body.id === 'string') {
@@ -650,6 +722,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole・board-list・board-hide・board-del です' }, { status: 400 });
   }
 }

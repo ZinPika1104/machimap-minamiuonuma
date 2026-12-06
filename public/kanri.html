@@ -71,6 +71,10 @@
     <p class="note">メンバーを外したり、代表・副代表・メンバーを切り替えたりできます。代表にした人は、マップの中でも承認・外す・副代表にするができます。クラブを消すと、メンバーの記録も一緒に消えます。「読書会」はマップに組み込みのクラブなので、消せません（代表もここで決めます）。</p>
     <div id="clubs"></div>
 
+    <h2 id="bdT">掲示板（目安箱） <small id="bdN"></small></h2>
+    <p class="note">浦佐の広場の目安箱に書かれた投稿です。3人から報告されると自動で隠れます。隠れた投稿はマップのだれにも見えません。問題がなければ「戻す」で戻せます（戻した投稿は、そのあとの報告では自動で隠れません）。</p>
+    <div id="bds"></div>
+
     <h2 id="evT">予定 <small id="evN"></small></h2>
     <div id="evs"></div>
 
@@ -99,12 +103,20 @@
   let data = { accounts: [], clubs: [], members: [], events: [] };
   async function load() {
     const [a, c, m, e, p] = await Promise.all([admin({ op: 'accounts' }), admin({ op: 'list', col: 'clubs' }), admin({ op: 'list', col: 'members' }), admin({ op: 'list', col: 'events' }), admin({ op: 'push-status' })]);
-    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p };
+    const bd = await admin({ op: 'board-list' }).catch(() => ({ posts: [] }));
+    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p, posts: bd.posts };
     render();
     $('#body').hidden = false;
   }
 
   function render() {
+    const B = data.posts || [];
+    $('#bdN').textContent = B.length + '件' + (B.some((x) => x.hidden) ? `（隠れている ${B.filter((x) => x.hidden).length}件）` : '');
+    $('#bds').innerHTML = B.length ? `<table><thead><tr><th scope="col">投稿</th><th scope="col">書いた人</th><th scope="col">わかる・報告</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${B.map((x) => `
+      <tr${x.hidden ? ' style="background:#fdecef"' : ''}><td>${x.hidden ? '<b>【隠れている】</b><br>' : ''}${esc(x.text).replace(/\n/g, '<br>')}<br><span class="note">${day(x.at)}</span></td>
+      <td>${esc(x.nick)}<br><span class="note">ID：${esc(x.aid || '（消えたID）')}</span></td>
+      <td>わかる ${+x.n || 0}<br>報告 ${+x.reports || 0}</td>
+      <td class="acts">${x.hidden ? `<button class="pri" data-act="bdshow" data-id="${esc(x.id)}">戻す</button>` : `<button data-act="bdhide" data-id="${esc(x.id)}">隠す</button>`}<button class="warn" data-act="bddel" data-id="${esc(x.id)}">消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">まだ投稿はありません。</p>';
     const P = data.push;
     $('#pushN').textContent = P.ready ? (P.paused ? '一時停止中' : '動いています') : '準備ができていません';
     $('#push').innerHTML = !P.ready ? '<p>通知の鍵（VAPID_PRIVATE）が Cloudflare に設定されていません。設定するまで通知は出ません。</p>'
@@ -194,7 +206,7 @@
         say(`ID「${aid}」に ${pts > 0 ? '+' : ''}${pts}点（いま ${r.total}点）`);
       } else if (act === 'ptslist') {
         const r = await admin({ op: 'pts-list', aid });
-        const WHY = { id: 'IDを作った', club: 'クラブに入った', want: '行きたい', event: '予定・旗', 'club-make': 'クラブを作った', manual: '運営から' };
+        const WHY = { id: 'IDを作った', club: 'クラブに入った', want: '行きたい', event: '予定・旗', 'club-make': 'クラブを作った', board: '目安箱に書いた', manual: '運営から' };
         alert(`ID「${aid}」　合計 ${r.total}点\n\n` + (r.items.length ? r.items.map((i) => `${day(i.at)}　${WHY[i.reason] || i.reason}${i.reason === 'manual' && i.note ? '：' + i.note : ''}　${i.pts > 0 ? '+' : ''}${i.pts}`).join('\n') : '記録はありません'));
         return;
       } else if (act === 'pushtest') {
@@ -224,6 +236,15 @@
         for (const m of data.members.filter((m) => m.v.club === id)) await admin({ op: 'del', col: 'members', id: m.id });
         await admin({ op: 'del', col: 'clubs', id });
         say(`クラブ「${name}」を消しました`);
+      } else if (act === 'bdhide' || act === 'bdshow') {
+        b.disabled = true;
+        await admin({ op: 'board-hide', id, hidden: act === 'bdhide' });
+        say(act === 'bdhide' ? '投稿を隠しました' : '投稿を戻しました');
+      } else if (act === 'bddel') {
+        if (!confirm('この投稿を消しますか？\n「わかる」と報告の記録も消えます。元に戻せません。')) return;
+        b.disabled = true;
+        await admin({ op: 'board-del', id });
+        say('投稿を消しました');
       } else if (act === 'delev') {
         if (!confirm(`予定「${name}」を消しますか？`)) return;
         b.disabled = true;
