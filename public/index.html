@@ -136,6 +136,14 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 #tutGo{border:2.5px solid var(--ink);border-radius:999px;background:#8b5cf6;color:#fff;font-weight:800;padding:0 22px;min-height:48px;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
 body.tut #panel{z-index:21}body.tut #bar{z-index:21}body.tut #setup{z-index:25}body.tut #say{pointer-events:none;opacity:.45}
 body.tut:has(#panel.open) #tutCard{display:none}
+/* 通知のおさそい（開いたときに出す） */
+#pushAsk{position:fixed;inset:0;z-index:22;background:#1f234066;display:none}
+#pushAsk.open{display:block}
+#paCard{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:min(360px,calc(100% - 24px));background:var(--paper);border:2.5px solid var(--ink);border-radius:20px;box-shadow:0 4px 0 var(--ink);padding:16px 18px;text-align:center}
+#paCard h2{margin:0 0 6px;font-size:18px;font-weight:800}#paCard p{margin:0 0 12px;color:var(--sub);font-size:14px}
+#paYes{border:2.5px solid var(--ink);border-radius:999px;background:#ff8a3d;color:#fff;font-weight:800;padding:0 22px;min-height:48px;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
+#paNo{display:block;margin:10px auto 0;border:0;background:none;color:var(--sub);font-size:14px;text-decoration:underline;cursor:pointer;min-height:36px}
+#paErr{color:#e11d48;font-size:13px;margin:8px 0 0!important}
 body.tut #pb .join{animation:tutPulse 1s ease-in-out infinite}
 @keyframes tutPulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px #8b5cf655}}
 #yay{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#ffc93c;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 28px;text-align:center;font-weight:800;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
@@ -254,6 +262,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <form id="say" class="pill" autocomplete="off"><input id="sayIn" maxlength="40" placeholder="ひとこと話す…" aria-label="ひとこと"><button class="btn">話す</button></form>
 </div>
 
+<div id="pushAsk" role="dialog" aria-modal="true" aria-labelledby="paT"><div id="paCard"><h2 id="paT">🔔 通知を受け取りますか？</h2><p>街に新しい予定やイベントが立ったら、マップを閉じていても通知でお知らせします。</p><button type="button" id="paYes">通知を受け取る</button><p id="paErr" role="alert"></p><button type="button" id="paNo">あとで</button></div></div>
 <div id="tut" role="dialog" aria-modal="true" aria-labelledby="tutT"><div id="tutCard"><h2 id="tutT"></h2><p>まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。</p><button type="button" id="tutGo">📖 読書会を見る</button></div></div>
 <div id="lvFx" aria-hidden="true"></div>
 <div id="yay" role="status" aria-live="polite"><i>LEVEL UP!</i><b></b><span></span></div>
@@ -781,6 +790,23 @@ function checkTut(){const on=tutNeeded(),el=$('#tut');if(on===el.classList.conta
 function goDokusho(){const c=clubOf(TUT_CLUB);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
 $('#tutGo').onclick=goDokusho;
 setInterval(checkTut,500);
+/* 通知のおさそい（2026-12-06 社長）：開いたとき、この機械でまだ通知を受け取っていなければ「通知を受け取りますか？」を出す
+   ・IDがあって、はじめの案内（到着シーン・名前の画面・読書会の案内・場所の画面）が閉じてから出す
+   ・1回開くごとに1回まで。「あとで」を押したら3日間は出さない。ブロック中・対応していない機械には出さない
+   ・iPhone・iPad はホーム画面から開いたときだけ（Safariで開いているときは、名前の画面の案内を見てもらう） */
+const PA_AGAIN=3*DAY;let paDone=false;
+async function checkPushAsk(){const P=window.machiPush;if(paDone||!P||trial||!window.machiAcct?.current()||inIntro)return;
+ if(['#setup','#tut','#panel'].some(q=>$(q)?.classList.contains('open')))return;
+ paDone=true;if(Date.now()-(+store.get('machi-push-ask')||0)<PA_AGAIN)return;
+ let st;try{st=await P.state()}catch(e){return}
+ if(st!=='off')return;$('#paErr').textContent='';$('#paYes').disabled=false;$('#pushAsk').classList.add('open');setTimeout(()=>$('#paYes').focus(),50)}
+const paClose=()=>$('#pushAsk').classList.remove('open');
+$('#paYes').onclick=async()=>{const b=$('#paYes');b.disabled=true;$('#paErr').textContent='';
+ try{await window.machiPush.enable();paClose();toast('通知を受け取ります');renderPush().catch(()=>{})}
+ catch(err){b.disabled=false;$('#paErr').textContent=err?.message||'うまくいきませんでした';if(Notification?.permission==='denied'){store.set('machi-push-ask',Date.now());setTimeout(paClose,2500)}}};
+$('#paNo').onclick=()=>{store.set('machi-push-ask',Date.now());paClose()};
+$('#pushAsk').addEventListener('click',e=>{if(e.target.id==='pushAsk')$('#paNo').click()});
+setInterval(checkPushAsk,1000);
 $('#say').addEventListener('submit',e=>{e.preventDefault();const v=$('#sayIn').value.trim();if(!v)return;me.msg=v.slice(0,32);me.mt=Date.now();$('#sayIn').value='';push()});
 
 /* ---------- みんなとつながる（room / db） ---------- */
