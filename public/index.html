@@ -240,7 +240,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 #splash .rl{position:absolute;left:0;right:0;bottom:6px;height:3px;border-radius:2px;background:#3c4478}
 #splash .rl i{display:block;height:100%;width:100%;border-radius:2px;background:#ffc93c;transform-origin:0 50%;transform:scaleX(0);animation:spBar 6s linear forwards}
 #splash .mv{position:absolute;left:0;right:0;bottom:10px;height:24px;transform:translateX(0);animation:spMv 6s linear forwards}
-/* 地図を組み立てている間も止まらないよう、動きは変形（transform）だけで描く。最初はじわじわ伸び、準備ができたら一気に走り抜ける（2026-12-07 社長） */
+/* 地図を組み立てている間も止まらないよう、動きは変形（transform）だけで描く。最初はじわじわ伸び、準備ができたらバーが溜まって駅に止まる（2026-12-07 社長） */
 /* 最初の1秒でゆっくり10%まで → 2.5秒で45%まで徐々に → その後もゆっくり伸び続ける（2026-12-07 社長） */
 @keyframes spBar{0%{transform:scaleX(0);animation-timing-function:ease-in}16.7%{transform:scaleX(.1);animation-timing-function:ease-in-out}41.7%{transform:scaleX(.45);animation-timing-function:ease-out}100%{transform:scaleX(.9)}}
 @keyframes spMv{0%{transform:translateX(0);animation-timing-function:ease-in}16.7%{transform:translateX(10%);animation-timing-function:ease-in-out}41.7%{transform:translateX(45%);animation-timing-function:ease-out}100%{transform:translateX(90%)}}
@@ -248,6 +248,10 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 #splash .sm{font:500 13px/1.4 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;color:#c9cde6;margin-top:6px;min-height:1.4em}
 #splash .fl{position:absolute;width:4px;height:4px;border-radius:50%;background:#fffdf7;opacity:.7;animation:spFall 6s linear infinite}
 @keyframes spFall{from{transform:translateY(-10vh)}to{transform:translateY(110vh)}}
+#splash .go{margin-top:22px;font:800 17px/1 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;color:#1f2340;background:#ffc93c;border:3px solid #fffdf7;border-radius:999px;padding:14px 30px;min-height:52px;cursor:pointer;visibility:hidden;opacity:0;transition:opacity .4s}
+#splash .go.on{visibility:visible;opacity:1;animation:spBlink 1.1s ease-in-out infinite}
+@keyframes spBlink{50%{background:#fff3c4;box-shadow:0 0 0 8px #ffc93c55}}/* 押してほしいので、やさしく点滅（2026-12-07 社長） */
+@media(prefers-reduced-motion:reduce){#splash .go.on{animation:none}}
 @media(prefers-reduced-motion:reduce){#splash .fl,#splash .rl i,#splash .mv{animation:none}#splash .rl i{transform:scaleX(.6)}#splash .mv{transform:translateX(60%)}}
 
 /* 到着シーン（新幹線・トンネル） */
@@ -298,19 +302,21 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <div class="sl">まちマップ<small>南魚沼</small></div>
  <div class="tr" aria-hidden="true"><div class="rl"><i></i></div><div class="mv"><svg viewBox="0 0 72 24"><path d="M2,6 H44 Q60,6 70,18 Q71,21 68,21 H2 Z" fill="#fffdf7" stroke="#1f2340" stroke-width="1.6" stroke-linejoin="round"/><path d="M2,15 H64" stroke="#2f7de1" stroke-width="2.4"/><rect x="8" y="9" width="6" height="4" rx="1" fill="#1f2340"/><rect x="18" y="9" width="6" height="4" rx="1" fill="#1f2340"/><rect x="28" y="9" width="6" height="4" rx="1" fill="#1f2340"/><path d="M46,9 H53 Q58,10 61,14 H46 Z" fill="#1f2340"/></svg></div></div>
  <div class="sm">まもなく南魚沼に到着します…</div>
+ <button type="button" class="go" tabindex="-1">駅を出ますか？</button>
 </div>
 <script src="cloud.js"></script>
 <script src="works.js"></script>
 <script>
 /* 最初の画面：読み込みが進むほど新幹線が右へ。地図に旗が出たら（来なくても7秒で）到着して消える */
-(function(){var sp=document.getElementById('splash'),bar=sp.querySelector('.rl i'),mv=sp.querySelector('.mv'),sm=sp.querySelector('.sm'),t0=Date.now(),done=false;
+(function(){var sp=document.getElementById('splash'),bar=sp.querySelector('.rl i'),mv=sp.querySelector('.mv'),sm=sp.querySelector('.sm'),go=sp.querySelector('.go'),t0=Date.now(),done=false;
  bar.addEventListener('animationstart',function(){t0=Date.now()});/* 数えはじめは、新幹線が動きだしたとき */
  function zoom(el,to,ms){var cur=getComputedStyle(el).transform;el.style.animation='none';el.style.transform=cur;
-  if(el.animate)el.animate([{transform:cur},{transform:to}],{duration:ms,easing:'cubic-bezier(.55,0,.85,.3)',fill:'forwards'});else el.style.transform=to}
+  if(el.animate)el.animate([{transform:cur},{transform:to}],{duration:ms,easing:'cubic-bezier(.3,.6,.3,1)',fill:'forwards'});else el.style.transform=to}
  window.splashDone=function(){if(done)return;done=true;var w=Math.max(0,3000-(Date.now()-t0));/* 動きだしてから最低3秒は見せる（1秒で10%、そこから徐々に。2026-12-07 社長） */
-  setTimeout(function(){zoom(bar,'scaleX(1)',380);zoom(mv,'translateX(165%)',650);/* 最後はビュンと走り抜ける */
-   setTimeout(function(){sm.textContent='浦佐に到着！'},300);
-   setTimeout(function(){sp.classList.add('out');setTimeout(function(){sp.remove()},700)},1200)},w)};
+  setTimeout(function(){zoom(bar,'scaleX(1)',700);zoom(mv,'translateX(100%)',700);/* バーが溜まって、新幹線は駅（右端）に止まる */
+   setTimeout(function(){sm.textContent='浦佐駅に到着';sp.setAttribute('aria-label','浦佐駅に到着しました');go.classList.add('on');go.tabIndex=0;go.focus({preventScroll:true})},750)},w)};
+ /* 「駅を出ますか？」を押したら街へ。このタップでBGMも流れはじめる（2026-12-07 社長） */
+ go.onclick=function(){sp.classList.add('out');setTimeout(function(){sp.remove()},700)};
  setTimeout(window.splashDone,7000)})();
 </script>
 <svg id="map" role="img" aria-label="南魚沼のまちのマップ">
@@ -1493,6 +1499,38 @@ function leaveSetup(){if(!$('#setup').classList.contains('open'))return;$('#setu
 $('#setup').addEventListener('click',e=>{if(e.target===e.currentTarget)leaveSetup()});
 addEventListener('keydown',e=>{if(e.key==='Escape')leaveSetup()});
 $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
+
+/* ---------- BGM：雪の夜のオルゴール（2026-12-07 社長：案③。プログラムで鳴らすので曲のファイルは不要） ----------
+   ・スマホは画面を一度さわるまで音を出せない決まりなので、最初にタップ・キーを押したときから流す
+   ・オン・オフのボタンは置かない。音の大きさはスマホの音量ボタンで（社長判断）
+   ・ほかのアプリに切り替えたり画面を消したりしたら止め、戻ったら続きから */
+(()=>{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ const BEAT=.62,BAR=3;// 3拍子・ゆったり
+ // メロディ：[音（MIDIの番号）, 拍]
+ const MEL=[[76,1],[79,1],[81,1],[79,2],[76,1],[74,1],[76,1],[79,1],[76,3],
+  [72,1],[74,1],[76,1],[79,2],[81,1],[79,1],[76,1],[74,1],[72,3],
+  [81,1],[84,1],[81,1],[79,2],[76,1],[77,1],[76,1],[74,1],[76,3],
+  [72,1],[76,1],[79,1],[81,1],[79,1],[76,1],[74,1.5],[76,.5],[74,1],[72,3]];
+ // 伴奏：小節ごとの和音（根音・3つめ・5つめを1拍ずつ）
+ const CH={C:[48,55,64],G:[43,50,59],Am:[45,52,60],F:[41,48,57],Dm:[50,57,65],Em:[40,47,55]};
+ const PROG=['C','C','G','C','Am','F','G','C','F','C','Dm','Em','Am','F','G','C'];
+ const EV=[];let b=0;for(const[m,l]of MEL){EV.push([b,m,.22,2.2]);b+=l}
+ PROG.forEach((c,i)=>CH[c].forEach((m,k)=>EV.push([i*BAR+k,m,k?.07:.11,1.6])));
+ EV.sort((x,y)=>x[0]-y[0]);const LOOP=PROG.length*BAR+BAR;// 1周ごとに1小節やすむ
+ let ac=null,out,i=0,t0=0;
+ function tone(m,t,v,len){const f=440*2**((m-69)/12),g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+len);g.connect(out);
+  for(const[r,a]of[[1,1],[2,.28],[4.02,.06]]){const o=ac.createOscillator(),og=ac.createGain();o.type='sine';o.frequency.value=f*r;og.gain.value=a;o.connect(og).connect(g);o.start(t);o.stop(t+len+.05)}}
+ function sched(){if(!ac||ac.state!=='running')return;const now=ac.currentTime;if(t0+EV[i][0]*BEAT<now-.5){t0=now+.1-EV[i][0]*BEAT}// 止まっていたら今から続ける
+  while(t0+EV[i][0]*BEAT<now+.5){const[e,m,v,len]=EV[i];tone(m,t0+e*BEAT,v,len);if(++i>=EV.length){i=0;t0+=LOOP*BEAT}}}
+ function start(){if(ac){if(ac.state==='suspended'&&!document.hidden)ac.resume();return}
+  try{ac=new AC()}catch{return}
+  out=ac.createGain();out.gain.value=.5;// 全体の大きさ（あとはスマホの音量ボタンで）
+  const dl=ac.createDelay(),fb=ac.createGain(),lp=ac.createBiquadFilter();dl.delayTime.value=.31;fb.gain.value=.28;lp.type='lowpass';lp.frequency.value=2200;// 雪の夜らしい、うすい響き
+  out.connect(ac.destination);out.connect(dl);dl.connect(lp).connect(fb).connect(dl);lp.connect(ac.destination);
+  t0=ac.currentTime+.15;ac.resume?.();setInterval(sched,150);sched()}
+ for(const e of['pointerdown','touchend','keydown'])addEventListener(e,start,{capture:true,passive:true});
+ document.addEventListener('visibilitychange',()=>{if(!ac)return;document.hidden?ac.suspend():ac.resume()});
+})();
 
 const boot=()=>{if(!store.get('machi-intro'))startIntro();else if(!prof||needId())setupOpen()};
 if(a2Need())a2Open(boot);else boot(); // 携帯のブラウザで開いたときは、先にホーム画面に追加の案内
