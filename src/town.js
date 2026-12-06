@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { COLS, checkWrite, makeLimiter } from './rules.js';
 import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
 import { allowedEndpoint, sendPush } from './webpush.js';
-import { noticeFor, quotaOk, TOWN_MS } from './notify.js';
+import { noticeFor, quotaOk, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
 
 const MAX_CONN = 220;
 const PEERS_EVERY = 200; // ms
@@ -185,6 +185,10 @@ export class Town extends DurableObject {
   vapid() {
     try { const j = JSON.parse(this.env.VAPID_PRIVATE || ''); return j?.d && j?.x && j?.y ? j : null; } catch { return null; }
   }
+  townMax() {
+    const v = Number(this.sql.exec("SELECT v FROM kv WHERE k = 'push_town_max'").toArray()[0]?.v);
+    return Number.isInteger(v) && v >= 1 && v <= TOWN_MAX_LIMIT ? v : TOWN_MAX_DEFAULT;
+  }
   pushPaused() {
     return this.sql.exec("SELECT v FROM kv WHERE k = 'push_paused'").toArray()[0]?.v === '1';
   }
@@ -193,7 +197,7 @@ export class Town extends DurableObject {
     if (!this.vapid() || this.pushPaused()) return false;
     const now = Date.now();
     this.sql.exec('DELETE FROM push_log WHERE at < ?', now - TOWN_MS);
-    if (!quotaOk(this.sql.exec('SELECT uid, at FROM push_log').toArray(), uid, now)) return false;
+    if (!quotaOk(this.sql.exec('SELECT uid, at FROM push_log').toArray(), uid, now, this.townMax())) return false;
     this.sql.exec('INSERT INTO push_log (uid, at) VALUES (?, ?)', uid, now);
     return this.enqueue(noticeFor(ev), 'SELECT endpoint FROM push_subs WHERE uid != ?', uid);
   }
@@ -364,6 +368,7 @@ export class Town extends DurableObject {
         paused: this.pushPaused(),
         subs: this.sql.exec('SELECT COUNT(*) AS n FROM push_subs').one().n,
         queued: this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n,
+        max: this.townMax(),
         today: this.sql.exec('SELECT COUNT(*) AS n FROM push_log WHERE at >= ?', Date.now() - TOWN_MS).one().n,
         last: last ? JSON.parse(last) : null,
       });
@@ -373,6 +378,13 @@ export class Town extends DurableObject {
       this.sql.exec("INSERT INTO kv (k, v) VALUES ('push_paused', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", paused ? '1' : '0');
       if (paused) this.sql.exec('DELETE FROM push_queue');
       return Response.json({ ok: true, paused });
+    }
+    // 街全体で24時間に何回まで通知を出すか（1〜500）
+    if (body?.op === 'push-max') {
+      const max = Number(body.max);
+      if (!Number.isInteger(max) || max < 1 || max > TOWN_MAX_LIMIT) return Response.json({ error: `回数は1〜${TOWN_MAX_LIMIT}の整数です` }, { status: 400 });
+      this.sql.exec("INSERT INTO kv (k, v) VALUES ('push_town_max', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", String(max));
+      return Response.json({ ok: true, max });
     }
     // IDを指定して、その人の機械だけに試しの通知を送る（上限・一時停止は関係なし）
     if (body?.op === 'push-test') {
@@ -391,6 +403,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・push-status・push-pause・push-test です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・push-status・push-pause・push-max・push-test です' }, { status: 400 });
   }
 }

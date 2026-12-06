@@ -1,6 +1,7 @@
 // 新しい予定の通知：文面と、連発を防ぐ決まり
 export const PER_PERSON_MS = 60 * 60_000; // 1人につき1時間に1回
-export const TOWN_MAX = 10, TOWN_MS = 24 * 60 * 60_000; // 街全体で24時間に10回
+export const TOWN_MS = 24 * 60 * 60_000;
+export const TOWN_MAX_DEFAULT = 30, TOWN_MAX_LIMIT = 500; // 街全体で24時間に何回まで（管理用ページで変えられる）
 
 const s = (v, n) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
 
@@ -17,7 +18,7 @@ export function noticeFor(ev) {
 }
 
 /** これまでの通知の記録（{uid, at}）を見て、いま通知を出してよいか */
-export function quotaOk(log, uid, now) {
+export function quotaOk(log, uid, now, townMax = TOWN_MAX_DEFAULT) {
   if (log.some((r) => r.uid === uid && now - r.at < PER_PERSON_MS)) return false;
-  return log.filter((r) => now - r.at < TOWN_MS).length < TOWN_MAX;
+  return log.filter((r) => now - r.at < TOWN_MS).length < townMax;
 }

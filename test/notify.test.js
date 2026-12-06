@@ -24,10 +24,12 @@ describe('quotaOk（連発を防ぐ）', () => {
     expect(quotaOk([{ uid: 'a', at: now - H }], 'a', now)).toBe(true);
     expect(quotaOk([{ uid: 'b', at: now - 1 }], 'a', now)).toBe(true);
   });
-  it('街全体で24時間に10回まで', () => {
-    const nine = Array.from({ length: 9 }, (_, i) => ({ uid: 'u' + i, at: now - 2 * H }));
-    expect(quotaOk(nine, 'a', now)).toBe(true);
-    expect(quotaOk([...nine, { uid: 'x', at: now - 23 * H }], 'a', now)).toBe(false);
-    expect(quotaOk([...nine, { uid: 'x', at: now - 24 * H }], 'a', now)).toBe(true);
+  it('街全体で24時間に townMax 回まで（決めなければ30回）', () => {
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ uid: 'u' + i, at: now - 2 * H }));
+    expect(quotaOk(many(29), 'a', now)).toBe(true);
+    expect(quotaOk(many(30), 'a', now)).toBe(false);
+    expect(quotaOk([...many(29), { uid: 'x', at: now - 24 * H }], 'a', now)).toBe(true);
+    expect(quotaOk(many(9), 'a', now, 10)).toBe(true);
+    expect(quotaOk(many(10), 'a', now, 10)).toBe(false);
   });
 });

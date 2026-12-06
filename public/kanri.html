@@ -60,7 +60,7 @@
 
   <div id="body" hidden>
     <h2 id="pushT">通知 <small id="pushN"></small></h2>
-    <p class="note">街に新しい予定が立つと、通知を受け取っている機械に知らせます（1人1時間に1回・街全体で24時間に10回まで）。荒らされたときは一時停止できます。各IDの「試しに通知」は、その人の機械だけに送ります。</p>
+    <p class="note">街に新しい予定が立つと、通知を受け取っている機械に知らせます（1人1時間に1回・街全体で24時間に決めた回数まで）。荒らされたときは一時停止できます。各IDの「試しに通知」は、その人の機械だけに送ります。</p>
     <div id="push" class="card"></div>
 
     <h2 id="accT">ID（アカウント） <small id="accN"></small></h2>
@@ -107,6 +107,7 @@
     $('#pushN').textContent = P.ready ? (P.paused ? '一時停止中' : '動いています') : '準備ができていません';
     $('#push').innerHTML = !P.ready ? '<p>通知の鍵（VAPID_PRIVATE）が Cloudflare に設定されていません。設定するまで通知は出ません。</p>'
       : `<p>通知を受け取っている機械：<b>${P.subs}台</b>　／　この24時間に出した通知：<b>${P.today}回</b>　／　送信待ち：<b>${P.queued}件</b></p>
+      <form id="maxF" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 8px">街全体で24時間に <input id="max" type="number" min="1" max="500" step="1" value="${P.max}" aria-label="24時間に出せる通知の回数" style="width:6em"> 回まで <button>変える</button></form>
       <p class="note">最後の送信：${P.last ? day(P.last.at) + '（' + (P.last.status === 201 ? '届いた' : '相手の返事 ' + esc(P.last.status)) + '）' : 'まだありません'}</p>
       ${P.paused ? '<button class="pri" data-act="pushon">通知を再開する</button>' : '<button class="warn" data-act="pushoff">通知を一時停止する</button>'}`;
     const A = data.accounts;
@@ -141,6 +142,15 @@
     try { await load(); say('読み込みました'); $('#key').value = ''; $('#key').placeholder = '合言葉は入力済み（入れ直すときはここへ）'; }
     catch (err) { say(err.message, false); }
     finally { b.disabled = false; }
+  });
+  $('#body').addEventListener('submit', async (e) => {
+    if (e.target.id !== 'maxF') return;
+    e.preventDefault();
+    const max = Number($('#max').value), b = e.target.querySelector('button');
+    if (!Number.isInteger(max) || max < 1 || max > 500) { say('回数は1〜500の整数で入れてください', false); return; }
+    b.disabled = true;
+    try { await admin({ op: 'push-max', max }); say(`通知は街全体で24時間に${max}回までにしました`); await load(); }
+    catch (err) { say(err.message, false); b.disabled = false; }
   });
   $('#reload').addEventListener('click', async () => { try { await load(); say('最新の状態にしました'); } catch (err) { say(err.message, false); } });
 
