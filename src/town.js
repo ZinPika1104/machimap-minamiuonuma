@@ -122,8 +122,14 @@ export class Town extends DurableObject {
           att.ok = false;
           {
             const row = typeof m.aid === 'string' ? this.sql.exec('SELECT tok FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray()[0] : null;
-            // 入場券はIDを作る・IDとあいことばで入るときだけ配る（番号とIDは他の人にも知られうるので、ここでは配らない）
             if (row?.tok) att.ok = typeof m.tok === 'string' && keyMatches(m.tok, row.tok);
+            else if (row) { // 入場券ができる前からIDで入っている機械：入り直しなしで一度だけ配る（2026-12-06 社長）。
+              // 番号とIDを知る他人が先にもらう危険は受け入れる。起きたら運営があいことばを付け直すと入場券も作り直され、止められる
+              const tok = this.newTok();
+              this.sql.exec('UPDATE accounts SET tok = ? WHERE aid = ?', tok, m.aid);
+              this.safeSend(ws, { t: 'tok', tok });
+              att.ok = true;
+            }
           }
           ws.serializeAttachment(att);
           // 消されたIDで入ったままの機械には、ぬけてもらう
