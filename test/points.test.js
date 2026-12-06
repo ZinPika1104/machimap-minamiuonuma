@@ -30,7 +30,7 @@ describe('decideAward（つける点）', () => {
   const yday = now - 24 * 3600_000;
   const r = (reason, target, at = now) => ({ reason, target, at });
   it('点数表', () => {
-    expect(PTS).toEqual({ id: 1, clubFirst: 2, club: 1, want: 1, event: 2, clubMake: 3 });
+    expect(PTS).toEqual({ id: 1, clubFirst: 2, club: 1, want: 1, event: 2, clubMake: 3, board: 1 });
   });
   it('ID は1回だけ', () => {
     expect(decideAward('id', '', [], now)).toBe(1);
@@ -56,6 +56,11 @@ describe('decideAward（つける点）', () => {
   it('クラブを作るは1人1回まで', () => {
     expect(decideAward('club-make', 'c1', [], now)).toBe(3);
     expect(decideAward('club-make', 'c2', [r('club-make', 'c1', yday)], now)).toBe(0);
+  });
+  it('目安箱の投稿は1日1回だけ1点（前日の分は数えない）', () => {
+    expect(decideAward('board', 'p1', [], now)).toBe(1);
+    expect(decideAward('board', 'p2', [r('board', 'p1')], now)).toBe(0);
+    expect(decideAward('board', 'p2', [r('board', 'p1', yday)], now)).toBe(1);
   });
   it('知らない理由は0点', () => {
     expect(decideAward('manual', 'x', [], now)).toBe(0);
