@@ -1505,23 +1505,37 @@ $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
    ・オン・オフのボタンは置かない。音の大きさはスマホの音量ボタンで（社長判断）
    ・ほかのアプリに切り替えたり画面を消したりしたら止め、戻ったら続きから */
 (()=>{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
- const BEAT=.62,BAR=3;// 3拍子・ゆったり
- // メロディ：[音（MIDIの番号）, 拍]
- const MEL=[[76,1],[79,1],[81,1],[79,2],[76,1],[74,1],[76,1],[79,1],[76,3],
-  [72,1],[74,1],[76,1],[79,2],[81,1],[79,1],[76,1],[74,1],[72,3],
-  [81,1],[84,1],[81,1],[79,2],[76,1],[77,1],[76,1],[74,1],[76,3],
-  [72,1],[76,1],[79,1],[81,1],[79,1],[76,1],[74,1.5],[76,.5],[74,1],[72,3]];
- // 伴奏：小節ごとの和音（根音・3つめ・5つめを1拍ずつ）
- const CH={C:[48,55,64],G:[43,50,59],Am:[45,52,60],F:[41,48,57],Dm:[50,57,65],Em:[40,47,55]};
- const PROG=['C','C','G','C','Am','F','G','C','F','C','Dm','Em','Am','F','G','C'];
- const EV=[];let b=0;for(const[m,l]of MEL){EV.push([b,m,.22,2.2]);b+=l}
- PROG.forEach((c,i)=>CH[c].forEach((m,k)=>EV.push([i*BAR+k,m,k?.07:.11,1.6])));
- EV.sort((x,y)=>x[0]-y[0]);const LOOP=PROG.length*BAR+BAR;// 1周ごとに1小節やすむ
- let ac=null,out,i=0,t0=0;
+ // オルゴールの曲は4つ。1曲終わるごとに1小節やすんで、別の曲へ（同じ曲は続けない）（2026-12-07 社長：何種類か）
+ // mel：[音（MIDIの番号）, 拍]／prog：小節ごとの和音（根音・5つめ・3つめを1拍ずつ）
+ const CH={C:[48,55,64],G:[43,50,59],Am:[45,52,60],F:[41,48,57],Dm:[50,57,65],Em:[40,47,55],E:[40,47,56],D:[50,57,66],Bb:[46,53,62],Gm:[43,50,58]};
+ const SONGS=[
+  {name:'雪のまち',beat:.62,bar:3,mel:[[76,1],[79,1],[81,1],[79,2],[76,1],[74,1],[76,1],[79,1],[76,3],
+   [72,1],[74,1],[76,1],[79,2],[81,1],[79,1],[76,1],[74,1],[72,3],
+   [81,1],[84,1],[81,1],[79,2],[76,1],[77,1],[76,1],[74,1],[76,3],
+   [72,1],[76,1],[79,1],[81,1],[79,1],[76,1],[74,1.5],[76,.5],[74,1],[72,3]],
+   prog:['C','C','G','C','Am','F','G','C','F','C','Dm','Em','Am','F','G','C']},
+  {name:'雪あかり',beat:.68,bar:3,mel:[[69,1],[72,1],[76,1],[74,2],[72,1],[71,1],[72,1],[74,1],[69,3],
+   [72,1],[74,1],[76,1],[79,2],[77,1],[76,1],[74,1],[72,1],[71,3],
+   [69,1],[72,1],[76,1],[81,2],[79,1],[77,1],[76,1],[74,1],[76,3],
+   [72,1],[71,1],[69,1],[74,1.5],[72,.5],[71,1],[69,3],[64,3]],
+   prog:['Am','Am','G','Am','C','G','F','E','Am','F','C','G','F','E','Am','Am']},
+  {name:'朝の田んぼ',beat:.5,bar:4,mel:[[67,1],[71,1],[74,2],[72,1],[71,1],[69,2],[67,1],[69,1],[71,1],[74,1],[71,4],
+   [72,1],[74,1],[76,2],[74,1],[71,1],[69,2],[67,1],[69,1],[71,1],[69,1],[67,4]],
+   prog:['G','C','G','D','C','G','D','G']},
+  {name:'夜の駅',beat:.72,bar:3,mel:[[77,1],[76,1],[74,1],[72,2],[69,1],[70,1],[72,1],[74,1],[72,3],
+   [69,1],[70,1],[72,1],[77,2],[76,1],[74,1],[72,1],[70,1],[69,3],
+   [74,1],[72,1],[70,1],[69,2],[67,1],[65,1],[67,1],[69,1],[72,3],
+   [70,1],[69,1],[67,1],[69,1.5],[70,.5],[69,1],[67,1],[65,1],[67,1],[65,3]],
+   prog:['F','Dm','Bb','F','F','Bb','Gm','F','Gm','Dm','Bb','C','Gm','F','C','F']}];
+ for(const S of SONGS){const ev=[],arp=S.bar===4?[0,1,2,1]:[0,1,2];let b=0;for(const[m,l]of S.mel){ev.push([b,m,.22,2.2]);b+=l}
+  S.prog.forEach((c,n)=>arp.forEach((k,x)=>ev.push([n*S.bar+x,CH[c][k],x?.07:.11,1.6])));
+  ev.sort((p,q)=>p[0]-q[0]);S.ev=ev;S.loop=S.prog.length*S.bar+S.bar}// 1曲ごとに1小節やすむ
+ let ac=null,out,i=0,t0=0,si=Math.random()*SONGS.length|0,S=SONGS[si];
+ function nextSong(){let n=Math.random()*(SONGS.length-1)|0;if(n>=si)n++;si=n;S=SONGS[si]}
  function tone(m,t,v,len){const f=440*2**((m-69)/12),g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+len);g.connect(out);
   for(const[r,a]of[[1,1],[2,.28],[4.02,.06]]){const o=ac.createOscillator(),og=ac.createGain();o.type='sine';o.frequency.value=f*r;og.gain.value=a;o.connect(og).connect(g);o.start(t);o.stop(t+len+.05)}}
- function sched(){if(!ac||ac.state!=='running')return;const now=ac.currentTime;if(t0+EV[i][0]*BEAT<now-.5){t0=now+.1-EV[i][0]*BEAT}// 止まっていたら今から続ける
-  while(t0+EV[i][0]*BEAT<now+.5){const[e,m,v,len]=EV[i];tone(m,t0+e*BEAT,v,len);if(++i>=EV.length){i=0;t0+=LOOP*BEAT}}}
+ function sched(){if(!ac||ac.state!=='running')return;const now=ac.currentTime;if(t0+S.ev[i][0]*S.beat<now-.5){t0=now+.1-S.ev[i][0]*S.beat}// 止まっていたら今から続ける
+  while(t0+S.ev[i][0]*S.beat<now+.5){const[e,m,v,len]=S.ev[i];tone(m,t0+e*S.beat,v,len);if(++i>=S.ev.length){i=0;t0+=S.loop*S.beat;nextSong()}}}
  function unlock(){// iPhone は、指を離したとき（touchend・click）の中で鳴らしはじめないと音が出ない。無音を一瞬鳴らして鍵をあける
   try{const b=ac.createBuffer(1,1,22050),n=ac.createBufferSource();n.buffer=b;n.connect(ac.destination);n.start(0)}catch{}
   if(ac.state!=='running'&&!document.hidden)ac.resume?.()}
@@ -1529,7 +1543,7 @@ $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
   try{ac=new AC()}catch{return}
   // 大きさ：もとを小さめにして、スマホの音量ボタンで細かく合わせられるようにする（2026-12-07 社長：大きいので段階を分けたい）
   const master=ac.createGain();master.gain.value=.55;master.connect(ac.destination);
-  out=ac.createGain();out.gain.value=.3;// 曲（前は .5 をそのまま出していた）
+  out=ac.createGain();out.gain.value=.1;// 曲：かすかに聞こえるくらい（2026-12-07 社長：もっと小さく。.5→.3→.1）
   const dl=ac.createDelay(),fb=ac.createGain(),lp=ac.createBiquadFilter();dl.delayTime.value=.31;fb.gain.value=.28;lp.type='lowpass';lp.frequency.value=2200;// 雪の夜らしい、うすい響き
   out.connect(master);out.connect(dl);dl.connect(lp).connect(fb).connect(dl);lp.connect(master);
   amb(master);
