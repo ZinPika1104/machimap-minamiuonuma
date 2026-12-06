@@ -1006,14 +1006,30 @@ function barrier(x){const A=P(x,RY0,0),B=P(x,RY1,0);let s='';for(const q of [A,B
 // 共通：工事中の飾り（両端の柵・作業の先頭のコーンと作業員）
 function rwSite(r,fx){return barrier(r.x0)+barrier(r.x1)+cone(fx+.15,RY0+.12)+cone(fx+.15,RY1-.12)+worker(fx+.55,RYC)}
 const RW={
- // 牧之通り：石畳＋道の両はしの行灯（あんどん）。できた所から石畳になる
- stone:(r,fr,done)=>{const fx=r.x0+(r.x1-r.x0)*fr;let lo='',hi='';
+ // 牧之通り：雁木通り（2026-12-06 社長の写真より）。道の両側に、雪の積もった木の雁木（屋根つきの歩道）と、奥（北側）に黒い瓦屋根の町家が並ぶ。できた所から順に建つ
+ stone:(r,fr,done)=>{const fx=r.x0+(r.x1-r.x0)*fr,YN=MAINY,YS=MAINY+1,SN=YN+.3,SS=YS-.28;let lo='',hi='';
+  // 道：できた所はアスファルトと白線、まだの所は土
   if(!done)lo+=band(fx,r.x1,RY0,RY1,'#c9a77a',.6);
-  if(fx>r.x0){lo+=band(r.x0,fx,RY0,RY1,'#d4cfc6',1);
-   for(let x=r.x0+.45;x<fx;x+=.45)lo+=seg(P(x,RY0),P(x,RY1),'#b3ada2',1);
-   for(const y of [RY0+.27,RY0+.54])lo+=seg(P(r.x0,y),P(fx,y),'#b3ada2',1)}
-  for(let x=r.x0+.6;x<r.x1;x+=1.6){if(x>fx)break;if(Math.abs(x-6.5)<.7)continue;
-   for(const y of [RY0+.05,RY1-.05]){const [a,b]=P(x,y);hi+=`<g transform="translate(${a.toFixed(1)},${b.toFixed(1)})"><line y2="-12" stroke="${INK}" stroke-width="2"/><rect x="-4" y="-21" width="8" height="10" rx="1.5" fill="#fff4df" stroke="${INK}" stroke-width="1.1"/><path d="M-5,-21 L0,-25 L5,-21Z" fill="#5e3820" stroke="${INK}" stroke-width="1"/>${done?'<circle cy="-16" r="7" fill="#ffd27a" opacity=".35"/>':''}</g>`}}
+  if(fx>r.x0){lo+=band(r.x0,fx,YN,YS,'#9aa0aa',.8);for(const y of [SN+.06,SS-.06])lo+=seg(P(r.x0,y),P(fx,y),'#fff',1.6)}
+  const units=[];for(let u=r.x0;u+.9<=r.x1+.01;u+=1)if(u+.9<=fx&&!(u<7.1&&u+.9>5.9))units.push(u);
+  const win2=done?'#ffe2a0':'#cdbf9f';
+  for(const u of units){const w=.9;
+   // 北側：町家（壁・2階の瓦屋根・雪）
+   hi+=poly([P(u,YN,0),P(u+w,YN,0),P(u+w,YN,30),P(u,YN,30)],'#4a3a2e',1.2);
+   hi+=poly([P(u+.15,YN,20),P(u+w-.15,YN,20),P(u+w-.15,YN,27),P(u+.15,YN,27)],win2,1);
+   hi+=poly([P(u-.05,YN+.12,30),P(u+w+.05,YN+.12,30),P(u+w+.05,YN-.35,42),P(u-.05,YN-.35,42)],'#3a3f48',1.2);
+   hi+=poly([P(u-.05,YN-.12,36.5),P(u+w+.05,YN-.12,36.5),P(u+w+.05,YN-.35,42),P(u-.05,YN-.35,42)],'#fff',1);
+   // 北側の雁木：壁から道へ下がる屋根＋柱＋雪
+   hi+=poly([P(u+.1,YN,3),P(u+w-.1,YN,3),P(u+w-.1,YN,12),P(u+.1,YN,12)],win2,1);
+   for(const c of [u+.04,u+w-.04])hi+=seg(P(c,SN),P(c,SN,15),'#5e3820',2.6);
+   hi+=poly([P(u-.04,YN,19),P(u+w+.04,YN,19),P(u+w+.04,SN+.04,15),P(u-.04,SN+.04,15)],'#5b6470',1.2);
+   hi+=poly([P(u-.04,YN,21.5),P(u+w+.04,YN,21.5),P(u+w+.04,SN-.06,18),P(u-.04,SN-.06,18)],'#fff',1);
+   // 南側の雁木（手前なので屋根と柱だけ。道が見えるように低め）
+   for(const c of [u+.04,u+w-.04])hi+=seg(P(c,SS),P(c,SS,12),'#5e3820',2.4);
+   hi+=poly([P(u-.04,SS-.04,12),P(u+w+.04,SS-.04,12),P(u+w+.04,YS,15),P(u-.04,YS,15)],'#5b6470',1.2);
+   hi+=poly([P(u-.04,SS+.04,14),P(u+w+.04,SS+.04,14),P(u+w+.04,YS,17),P(u-.04,YS,17)],'#fff',1);
+   // 道ばたの雪山
+   for(const y of [SN+.03,SS-.03]){const [a,b]=P(u+.5,y);lo+=`<ellipse cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" rx="9" ry="3.4" fill="#fff" stroke="#c9d3e0" stroke-width="1"/>`}}
   if(!done)hi+=rwSite(r,fx);return {lo,hi}},
  // 商店街のイルミ：道をまたぐアーチ。電球が少しずつ付いて、点灯日に光る
  arch:(r,fr,done)=>{let lo='',hi='',n=0;const BC=['#ffe58a','#ff8fb8','#8fe3ff','#b6ff9e'],xs=[13,15.4,17.8,20.2,22.6,25],TOTAL=xs.length*9;
