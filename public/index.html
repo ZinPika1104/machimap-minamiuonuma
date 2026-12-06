@@ -70,6 +70,11 @@ button,input{font:inherit;color:inherit}
 .ev .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .join{border:2px solid var(--ink);border-radius:999px;padding:0 14px;min-height:36px;background:var(--yel);font-weight:800;cursor:pointer}
 .join.on{background:var(--pink);color:#fff}
+.tano{border:2px solid var(--ink);border-radius:999px;padding:0 14px;min-height:36px;background:#fff;font-weight:800;cursor:pointer}
+.tano.on{background:var(--yel)}
+.btabs{display:flex;gap:6px;margin:0 0 10px}.btabs .sbtn{flex:1;min-height:38px;font-size:14px}.btabs .sbtn.on{background:var(--ink);color:#fff}
+.work{padding-bottom:12px;margin-bottom:12px;border-bottom:1.5px dashed #c9cfdb}.work:last-child{border-bottom:0}
+.work h3 small{font-weight:600;color:var(--sub);font-size:12px;margin-left:4px}.work .row{margin-top:6px}
 .del{border:0;background:none;color:var(--sub);text-decoration:underline;cursor:pointer;min-height:36px}
 .place-row{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:2px solid var(--ink);border-radius:14px;background:#fff;padding:8px 12px;margin-bottom:8px;cursor:pointer}
 .place-row span{color:var(--sub);font-size:13px}
@@ -308,6 +313,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 </div>
 <div id="flash"></div>
 <script src="cloud.js"></script>
+<script src="works.js"></script>
 <script>
 {
 const NX=36,NY=20,TW=64,TH=32,INK='#1f2340',CAP=200;
@@ -334,6 +340,8 @@ const PLACES=[
  {id:'shop',area:'muika',name:'六日町商店街',sub:'大通りがそのまま商店街。お店の人と話せる・手伝える。冬は道の上のアーチにイルミネーション',x:12.3,y:9,w:13.4,d:2,kind:'street'},
  {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',hides:['p-urasa-3'],sub:'元スーパー「ほていや」を再生した、Kirahoshi Local Design（KLD）の拠点。「食べる・働く・泊まる」が溶け合う場所。1Fは地元の食材を使う食堂、2Fはオフィス・コワーキング・中長期滞在の宿',moved:true,x:29.3,y:3.6,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
  {id:'urasa',area:'urasa',name:'浦佐駅',sign:'浦佐',sub:'上越新幹線の駅。遠くから来る人の入口',x:27.4,y:7.2,w:3.2,d:1.6,kind:'station',pad:'#ffd56b',moved:true,hides:['p-urasa-5']},// 2026-12-06 社長：新幹線の線路（大通り）をまたいだ北側、ホテイヤの手前に。道ぎわにホーム
+ // 浦佐の広場（2026-12-06 社長）：浦佐駅の向かい、線路の南側（駅の元の場所 OLD_SPOTS）。掲示板＝目安箱と工事中の「楽しみ」。moved＝空き地の番号は変えない
+ {id:'hiroba',area:'urasa',name:'浦佐の広場',sign:'掲示板',sub:'南魚沼の「こうなってほしい」と「できていく途中」が集まる掲示板',moved:true,x:27,y:11,w:3,d:1.6,kind:'board',pad:'#d9ecff'},
  // スキー場（マップの外周の雪山。塩沢→浦佐が南→北なので、奥＝西、手前（川の向こう）＝東）
  {id:'kokusai',open:'2026-12-12',src:'https://jkokusai.co.jp/news/20260901/',onote:'',area:'shio',name:'上越国際スキー場',sub:'塩沢エリアのスキー場（説明文は準備中）',x:3.75,y:-6.5,w:4,d:4,kind:'ski',H:165,rw:105},
  {id:'ishiuchi',open:'2026-12-18',src:'https://ishiuchi.or.jp/winter/',onote:'',area:'shio',name:'石打丸山スキー場',sub:'塩沢エリアのスキー場（説明文は準備中）',x:-1,y:-7,w:4,d:4,kind:'ski',H:175},
@@ -482,6 +490,10 @@ const DRAW={
   s+=poly([P(x-.05,y+d-.2,20),P(x+w+.05,y+d-.2,20),P(x+w+.05,y+d+.3,16),P(x-.05,y+d+.3,16)],'#9fc3ff');
   for(let i=0;i<4;i++)s+=win(x+.35+i*.65,y+d-.2,.4,4,10);
   const [a,b]=P(x+w/2,y+d/2,40);s+=`<rect x="${a-26}" y="${b-12}" width="52" height="20" rx="6" fill="#fff" stroke="${INK}" stroke-width="1.6"/><text x="${a}" y="${b+3}" font-size="11" text-anchor="middle" fill="${INK}">${esc(p.sign||'')}</text>`;return s},
+ board:p=>{const {x,y,w,d}=p;let s=poly([P(x+.15,y+.15),P(x+w-.15,y+.15),P(x+w-.15,y+d-.15),P(x+.15,y+d-.15)],'#e7e2d6',1.2);
+  for(let i=1;i<6;i++)s+=`<path d="M${P(x+.15+i*(w-.3)/6,y+.15).map(v=>v.toFixed(1)).join(',')} L${P(x+.15+i*(w-.3)/6,y+d-.15).map(v=>v.toFixed(1)).join(',')}" stroke="#d3ccbb" stroke-width="1"/>`;
+  s+=lamp(x+.3,y+.3)+lamp(x+w-.3,y+d-.3)+tree(x+.35,y+d-.35,.75);
+  const [a,b]=P(x+w/2,y+d/2);s+=`<rect x="${a-3-20}" y="${b-6}" width="4" height="16" fill="#8a5a2b"/><rect x="${a-3+18}" y="${b-6}" width="4" height="16" fill="#8a5a2b"/><rect x="${a-28}" y="${b-36}" width="56" height="32" rx="3" fill="#c98b4a" stroke="${INK}" stroke-width="1.6"/><rect x="${a-24}" y="${b-32}" width="48" height="24" fill="#fff8e6"/><rect x="${a-21}" y="${b-29}" width="13" height="9" fill="#ffd1e1"/><rect x="${a-5}" y="${b-30}" width="12" height="10" fill="#c9f2f5"/><rect x="${a+9}" y="${b-28}" width="12" height="8" fill="#fff0c2"/><rect x="${a-18}" y="${b-18}" width="16" height="7" fill="#d4f0dd"/><rect x="${a+1}" y="${b-18}" width="17" height="7" fill="#e4dafc"/><rect x="${a-26}" y="${b-46}" width="52" height="14" rx="4" fill="#fff" stroke="${INK}" stroke-width="1.4"/><text x="${a}" y="${b-35}" font-size="10" text-anchor="middle" fill="${INK}">${esc(p.sign||'')}</text>`;return s},
  plaza:p=>{const {x,y,w,d}=p;let s=poly([P(x+.2,y+.2),P(x+w-.2,y+.2),P(x+w-.2,y+d-.2),P(x+.2,y+d-.2)],'#efeaf7',1.2);
   s+=lamp(x+.3,y+.3)+lamp(x+w-.3,y+.3)+tree(x+w/2,y+d/2,1.15);
   const [a,b]=P(x+w/2,y+d/2);for(let i=0;i<9;i++){const t=i/9*Math.PI*2;s+=`<circle cx="${(a+Math.cos(t)*10).toFixed(1)}" cy="${(b-14-i*3).toFixed(1)}" r="2.2" fill="${COLS[i%COLS.length]}"/>`}
@@ -588,6 +600,7 @@ svg.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const pr
 const up=e=>{ptrs.delete(e.pointerId);svg.classList.remove('drag');if(ptrs.size)return;pinch=0;
  if(downAt&&moved<=6){const ar=downAt.t.closest&&downAt.t.closest('.area');if(ar){goArea(ar.dataset.area);downAt=null;return}
   const pt=downAt.t.closest&&downAt.t.closest('.plot');if(pt){const q=PLOTS.find(z=>z.id===pt.dataset.plot);if(q){openPlot(q);walk(q.x+q.w/2+.2,q.y+q.d+.55)}downAt=null;return}
+  const rd=downAt.t.closest&&downAt.t.closest('.road');if(rd){openBoard(false,'works');downAt=null;return}
   const pl=downAt.t.closest&&downAt.t.closest('.place,.flag');
   if(pl){const p=PLACES.find(q=>q.id===pl.dataset.id);if(p){openPlace(p);if(!isSki(p))walk(p.x+p.w/2+.2,p.y+p.d+.55)}}
   else{const [gx,gy]=toGrid(toWorld(e.clientX,e.clientY));if(gx>=0&&gy>=0&&gx<NX&&gy<NY)walk(gx,gy)}}
@@ -690,16 +703,38 @@ function evHTML(e){const on=mine().includes(e.id),c=count(e.id);
  return `<div class="ev"><div class="t">${esc(e.title)}</div><div class="m">${esc(e.when||(e.date?md(e)+' '+(e.time||''):''))}　${e.club&&clubOf(e.club)?'主催：'+esc(clubOf(e.club).name):'立てた人：'+esc(e.nick||'')}${e.by==='sample'?'（見本）':''}</div>${Array.isArray(e.info)?`<div class="m" style="margin-top:4px">${e.info.map(esc).join('<br>')}</div>`:''}
  <div class="row"><button class="join${on?' on':''}" data-j="${esc(e.id)}" ${live&&uid?'':'disabled title="共有モードでのみ使えます"'}>${on?'参加中 ✓':'行きたい'}</button><span class="m">${c}人が行きたい</span>
  ${live&&e.by===uid?`<button class="del" data-del="${esc(e.id)}">取り下げる</button>`:''}</div></div>`}
-function openPlace(p,keep){if(!p)return;openId=p.id;$('#panel').classList.add('open');$('#pTitle').textContent=p.name;$('#pSub').textContent=aName(p)+'エリア｜'+p.sub;
+function openPlace(p,keep){if(!p)return;if(p.kind==='board'){openBoard(keep);return}openId=p.id;$('#panel').classList.add('open');$('#pTitle').textContent=p.name;$('#pSub').textContent=aName(p)+'エリア｜'+p.sub;
  const ev=events.filter(e=>e.place===p.id);const here=[...people.values()].filter(a=>Math.hypot(a.x-(p.x+p.w/2),a.y-(p.y+p.d/2))<p.w+.6).length;
  const draft=keep?{t:$('#fT')?.value||'',w:$('#fW')?.value||''}:{t:'',w:''};
  const il=p.id==='shop'?(()=>{const lit=Date.now()>=+startOf(ILLUM);return `<div class="build"><h3 style="margin-top:0">イルミネーション（${md(ILLUM)} 点灯）</h3><div class="m">${lit?'完成・点灯中':'工事中：電球を少しずつ取り付けています'}</div><div class="bar"><i id="iBar" style="width:${(lit?100:prog(ILLUM)*100).toFixed(1)}%"></i></div><div class="cd" id="iCount">${lit?(isToday(ILLUM)?'今日点灯！':'点灯中'):'点灯まで あと '+left(ILLUM)}</div></div>`})():'';
  const sk=isSki(p)?(()=>{const st=skiState(p);return `<div class="build"><h3 style="margin-top:0">今シーズンのオープン（${skiMD(p)} 予定）</h3><div class="m">${st==='pre'?'オープン準備中：圧雪車がゲレンデをならしています':'オープンしました'}</div><div class="bar"><i id="sBar" style="width:${(st==='pre'?skiProg(p)*100:100).toFixed(1)}%"></i></div><div class="cd" id="sCount">${st==='pre'?'オープンまで あと '+fmtLeft(skiAt(p)-Date.now()):st==='today'?'今日オープン！':'営業中'}</div><p class="m" style="margin:6px 0 0">カウントは当日8:30まで。積雪で変わることがあります。${p.onote?esc(p.onote)+'。':''}<a href="${esc(p.src)}" target="_blank" rel="noopener">出典</a></p></div>`})():'';
  const gc=p.id==='goro'&&gMonth?calHTML():'';
- const bd=p.done?`<div class="build"><h3 style="margin-top:0">${doneLabel(p)} ${p.doneWord||'完成'}予定</h3><div class="m">${isBuilt(p)?(p.doneWord?'オープンしました':'完成しました'):(p.prep||'工事中：柱と梁が立ち、少しずつ形になっています')}</div></div>`:'';
+ const bd=p.done?`<div class="build"><h3 style="margin-top:0">${doneLabel(p)} ${p.doneWord||'完成'}予定</h3><div class="m">${isBuilt(p)?(p.doneWord?'オープンしました':'完成しました'):(p.prep||'工事中：柱と梁が立ち、少しずつ形になっています')}</div><div class="row" style="margin-top:6px">${tanoBtn('place:'+p.id)}</div></div>`:'';
  $('#pb').innerHTML=il+sk+gc+bd+`<p class="m" style="margin:0">いまここに ${here}人</p><h3>いま動いていること</h3>${ev.length?ev.map(evHTML).join(''):'<p class="empty">まだ旗が立っていません。</p>'}
  <h3>ここで何かやる</h3>${!live||!canWrite?'<p class="empty">共有モード（招待された人が開いたとき）で旗を立てられます。</p>':myLeadClubs().length?`<form id="fNew">${clubSelect('fC')}<input id="fT" maxlength="24" required placeholder="例：みんなで雪かき" aria-label="やること"><input id="fW" maxlength="20" placeholder="いつ（例：土曜 10時〜）" aria-label="いつ"><button>旗を立てる</button></form>`:noLeadMsg()}`;
  if(keep){const t=$('#fT'),w=$('#fW');if(t){t.value=draft.t;w.value=draft.w}}}
+/* ---------- 浦佐の広場の掲示板（2026-12-06 社長）：目安箱（第2弾）と工事中の「楽しみ」 ---------- */
+let boardTab='works',boardData=null;
+const tanoOf=k=>boardData?.tano?.[k]||{n:0,me:false};
+const tanoBtn=k=>{const t=tanoOf(k);return `<button class="tano${t.me?' on':''}" data-tano="${esc(k)}" aria-pressed="${t.me}">楽しみ ${t.n}</button>`};
+function openBoard(keep,tab){if(tab)boardTab=tab;openId='hiroba';$('#panel').classList.add('open');$('#pTitle').textContent='浦佐の広場・掲示板';$('#pSub').textContent='浦佐エリア｜南魚沼の「こうなってほしい」と「できていく途中」が集まる場所';
+ const tabs=`<div class="btabs" role="tablist">${[['meyasu','目安箱'],['works','工事中']].map(([k,l])=>`<button role="tab" class="sbtn${boardTab===k?' on':''}" aria-selected="${boardTab===k}" data-btab="${k}">${l}</button>`).join('')}</div>`;
+ $('#pb').innerHTML=tabs+(boardTab==='works'?worksHTML():meyasuHTML())}
+function meyasuHTML(){return '<p class="empty">目安箱は、もうすぐ書けるようになります。「南魚沼がこうなってほしい」をみんなで集めて、「わかる」を押し合う場所です。</p>'}
+function worksHTML(){const W=window.machiWorks;if(!W)return '<p class="empty">共有モード（招待された人が開いたとき）で見られます。</p>';
+ const list=W.buildWorks({roadworks:ROADWORKS,places:PLACES,events,now:Date.now()});
+ if(!list.length)return '<p class="empty">いま工事中の場所はありません。</p>';
+ return '<p class="m" style="margin-top:0">完成を楽しみにしている場所に「楽しみ」を押そう。</p>'+list.map(w=>{const an=AREAS.find(a=>a.id===w.area)?.name||'',t=tanoOf(w.key);
+  const when=w.kind==='place'?`${doneLabel(w.src)} ${w.word}予定`:`${md(w.src)} ${w.word}`;
+  const body=w.done?`<div class="m">完成！みんなで待った人：${t.n}人</div>`:w.kind==='place'?`<div class="m">${esc(w.src.prep||'工事中：柱と梁が立ち、少しずつ形になっています')}</div>`:`<div class="bar"><i style="width:${(prog(w.src)*100).toFixed(1)}%"></i></div><div class="m">${w.kind==='ev'?STAGE(w.src)+'・':''}あと${leftS(w.doneAt-Date.now())}</div>`;
+  return `<div class="build work"><h3 style="margin-top:0">${esc(w.name)}<small>${an?esc(an)+'エリア':''}</small></h3><div class="m">${esc(when)}</div>${body}<div class="row">${tanoBtn(w.key)}</div></div>`}).join('')}
+$('#pb').addEventListener('click',async e=>{const bt=e.target.closest('[data-btab]');if(bt){boardTab=bt.dataset.btab;openBoard(true);return}
+ const tb=e.target.closest('[data-tano]');if(!tb)return;
+ if(!window.machiBoard||trial){toast('共有モード（招待された人が開いたとき）で押せます');return}
+ if(needId()){setupOpen();idGate();return}
+ const k=tb.dataset.tano,on=!tanoOf(k).me;tb.disabled=true;
+ try{await window.machiBoard.react('tanoshimi',k,on)}catch(err){toast(err?.message||'押せませんでした')}finally{tb.disabled=false}});
+window.machiBoard?.sub(m=>{boardData=m;if(openId==='hiroba')openBoard(true);else for(const b of document.querySelectorAll('#pb [data-tano]'))b.outerHTML=tanoBtn(b.dataset.tano)});
 function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calKeys.indexOf(gMonth),L={ok:'空き',ng:'×',yo:'予約',kari:'仮',past:'—'};
  let cells='';for(let k=0;k<first;k++)cells+='<i></i>';
  for(let dd=1;dd<=n;dd++){const st=calDay(gMonth,dd),ev=c.ev?.[dd];cells+=`<span class="gd ${st}"><b>${dd}</b><small>${L[st]}</small>${ev?`<em>${esc(ev)}</em>`:''}</span>`}
@@ -927,7 +962,7 @@ let sitesHtml='',flagsHtml='';function renderSites(){{const h=PLOTS.map(siteSVG)
 function plotRow(pl){const ev=plotEv(pl);return `<button class="place-row" data-goplot="${pl.id}"><b>${ev?esc(ev.title):'開拓予定地'}</b><span>${ev?(isToday(ev)?'今日開催！':md(ev)+'オープン・'+STAGE(ev)):'空き地'}</span></button>`}
 function openPlot(pl,keep){if(!pl)return;{const c=clubAt(pl);if(c){openClub(c,keep);return}}openId='plot:'+pl.id;const ev=plotEv(pl),an=AREAS.find(a=>a.id===pl.area).name;$('#panel').classList.add('open');
  if(ev){$('#pTitle').textContent=ev.title;$('#pSub').textContent=`${an}エリアの開拓地｜${md(ev)} ${ev.time||''} オープン`;
-  $('#pb').innerHTML=`<div class="build"><div class="m" id="pStage">${STAGE(ev)}</div><div class="bar"><i id="pBar" style="width:${(prog(ev)*100).toFixed(1)}%"></i></div><div class="cd" id="pCount">${isToday(ev)?'今日開催！':'オープンまで あと '+left(ev)}</div><p class="m">告知した日から当日に向けて、少しずつ建物ができていきます。当日に完成します。</p></div>${evHTML(ev)}`}
+  $('#pb').innerHTML=`<div class="build"><div class="m" id="pStage">${STAGE(ev)}</div><div class="bar"><i id="pBar" style="width:${(prog(ev)*100).toFixed(1)}%"></i></div><div class="cd" id="pCount">${isToday(ev)?'今日開催！':'オープンまで あと '+left(ev)}</div><p class="m">告知した日から当日に向けて、少しずつ建物ができていきます。当日に完成します。</p><div class="row">${tanoBtn('ev:'+ev.id)}</div></div>${evHTML(ev)}`}
  else{$('#pTitle').textContent='開拓予定地';$('#pSub').textContent=`${an}エリア｜まだ何もない土地`;
   const dr=keep?{t:$('#kT')?.value||'',d:$('#kD')?.value||'',h:$('#kH')?.value||''}:null,cd=keep&&$('#cN')?{n:$('#cN').value,m:$('#cM').value,j:$('#cJ').value,a:$('#cA').value}:null;
   $('#pb').innerHTML=`<h3 style="margin-top:0">イベントで開拓する</h3><p class="m" style="margin:0">イベント名と日付を決めて開拓すると、その日に向けて工事が始まり、当日に完成します。</p>${live&&canWrite&&!myLeadClubs().length?noLeadMsg():''}${live&&canWrite&&myLeadClubs().length?`<form id="fPlot">${clubSelect('kC')}<input id="kT" maxlength="24" required placeholder="イベント名（例：雪まつり交流会）" aria-label="イベント名"><input id="kD" type="date" required min="${ymd(new Date())}" max="${ymd(new Date(Date.now()+365*DAY))}" aria-label="開催日"><input id="kH" maxlength="12" placeholder="時間（例：13:00〜）" aria-label="時間"><button>ここを開拓する</button></form>`:live&&canWrite?'':'<p class="empty">共有モード（招待された人が開いたとき）で開拓できます。</p>'}`+clubCreateHTML(pl);
@@ -1030,7 +1065,7 @@ function clubSVG(pl,c){const {x,y,w,d}=pl,n=clubMembers(c.id).length,bx=x+.35,by
 const okCol=v=>/^#[0-9a-f]{6}$/i.test(v)?v:'#9aa0b5';
 // 最初からあるクラブ（運営が用意。共有データに無くても常に表示される）
 const FIXED_CLUBS=[
- {id:'c-dokusho',name:'読書会',mark:'本',col:'#8b5cf6',join:'open',about:'毎週月曜 9:00〜9:30、オンラインで読書をする会',plot:'p-muika-2',leader:'staff',nick:'運営',code:'',at:0,
+ {id:'c-dokusho',name:'読書会',mark:'本',col:'#8b5cf6',join:'open',about:'毎週月曜 21:00〜21:30、オンラインで読書をする会',plot:'p-muika-2',leader:'staff',nick:'運営',code:'',at:0,
   // 毎週の定例（社長より：毎週月曜 21:00〜21:30、ZoomのURLは毎週同じ）
   // zoom：ZoomのURLをここに入れる（空のあいだはボタンが「準備中」になる）
   // base：回数を数える基準。例 {date:'2026-12-07',n:12} ＝ 12月7日が第12回（空のあいだは「第◯回」を出さない）
@@ -1185,7 +1220,7 @@ function renderRoads(){const st=ROADWORKS.map(r=>{const d=rwDone(r);return {r,d,
 
 /* ---------- 文字ラベル：重ならないように並べる ---------- */
 const tw=(t,fs)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)<256?fs*.62:fs),0);
-const FLAGH={street:70,juku:52,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,plaza:56,field:30,camp:32};
+const FLAGH={street:70,juku:52,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,board:56,plaza:56,field:30,camp:32};
 const PLABELS=PLACES.filter(p=>p.kind==='street').map(p=>{const gx=p.x+.15,A=P(gx,MAINY+.05),B=P(gx,MAINY+.95),a=(A[0]+B[0])/2,b=(A[1]+B[1])/2-56,w=tw(p.name,13)+26;// 商店街：入口の門の上の看板
  return {cx:a,top:b-26,w,h:26,pri:3,cls:'place',key:`data-id="${p.id}"`,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="26" rx="7" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+18}" font-size="13" font-weight="800" text-anchor="middle" fill="#fff">${esc(p.name)}</text>`}}).concat(PLACES.filter(p=>p.kind!=='street').map(p=>{const [a,b]=isSki(p)?(m=>[m.bx,m.F[1]+2])(mgeo(p)):P(p.x+p.w+.2,p.y+p.d+.2),w=tw(p.name,13)+24;
  return {cx:a,top:b+4,w,h:24,pri:3,cls:'place',key:`data-id="${p.id}"`,ax:a,ay:b,
