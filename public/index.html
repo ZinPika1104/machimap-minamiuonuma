@@ -730,6 +730,9 @@ function openBoard(keep,tab){if(tab)boardTab=tab;openId='hiroba';$('#panel').cla
  $('#pb').innerHTML=tabs+(boardTab==='works'?worksHTML():meyasuHTML());
  const t2=$('#bText');if(t2&&draft){t2.value=draft;t2.dispatchEvent(new Event('input',{bubbles:true}));if(foc)t2.focus()}}
 const BMAX=140,blen=t=>[...String(t||'').trim()].length;
+// 入場券のない古いIDの人（掲示板ができる前にIDを作った人）は、入り直すと使えるようになる
+function boardErr(err,fallback){const m=err?.message||fallback;if(!/^掲示板を使うには/.test(m)){toast(m);return}
+ if(confirm('掲示板を使うには、もう一度IDとあいことばで入り直してください。\nいま「この機械からぬける」をして、入り直しますか？（ID：'+(window.machiAcct?.current()||'')+'）'))window.machiAcct?.logout()}
 function meyasuHTML(){if(!window.machiBoard||trial)return '<p class="empty">目安箱は、共有モード（招待された人が開いたとき）で見られます。</p>';
  const form=needId()?'<p class="m">「南魚沼がこうなってほしい」を書いたり「わかる」を押したりするには、IDを作るか、IDで入ってね。</p><button class="join" data-bid>IDを作る・入る</button>'
   :`<form class="bform" id="bForm"><label for="bText"><b>南魚沼がこうなってほしい、を書こう</b></label><textarea id="bText" maxlength="400" placeholder="例：駅前に夜まで勉強できる場所がほしい（個人名・悪口は書かない）"></textarea><div class="row"><span class="m" id="bLeft">あと${BMAX}字</span><button class="join">書く</button></div><p class="note" style="margin:4px 0 0">個人名・悪口は書かないでね。書いた声はみんなに見えます（名前つき・1日3件まで）。</p></form>`;
@@ -747,18 +750,18 @@ function worksHTML(){const W=window.machiWorks;if(!W)return '<p class="empty">�
 $('#pb').addEventListener('input',e=>{if(e.target.id!=='bText')return;const n=BMAX-blen(e.target.value),el=$('#bLeft');if(el){el.textContent=n>=0?`あと${n}字`:`${-n}字多いです`;el.style.color=n<0?'#e11d48':''}});
 $('#pb').addEventListener('submit',async e=>{if(e.target.id!=='bForm')return;e.preventDefault();const ta=$('#bText'),t=ta.value.trim(),btn=e.target.querySelector('button');
  if(!t){toast('書く内容がありません');return}if(blen(t)>BMAX){toast(`${BMAX}字までです`);return}
- btn.disabled=true;try{await window.machiBoard.post(t);ta.value='';$('#bLeft').textContent=`あと${BMAX}字`;boardSort='new';$('#bList').innerHTML=postsHTML();openBoard(true);toast('書きました')}catch(err){toast(err?.message||'書けませんでした')}finally{btn.disabled=false}});
+ btn.disabled=true;try{await window.machiBoard.post(t);ta.value='';$('#bLeft').textContent=`あと${BMAX}字`;boardSort='new';$('#bList').innerHTML=postsHTML();openBoard(true);toast('書きました')}catch(err){boardErr(err,'書けませんでした')}finally{btn.disabled=false}});
 $('#pb').addEventListener('click',async e=>{const bt=e.target.closest('[data-btab]');if(bt){boardTab=bt.dataset.btab;openBoard(true);return}
  if(e.target.closest('[data-bid]')){setupOpen();idGate();return}
  const bs=e.target.closest('[data-bsort]');if(bs){boardSort=bs.dataset.bsort;openBoard(true);return}
- const wk=e.target.closest('[data-wakaru]');if(wk){if(needId()){setupOpen();idGate();return}const id=wk.dataset.wakaru,on=!(boardData?.posts||[]).find(p=>p.id===id)?.me;wk.disabled=true;try{await window.machiBoard.react('wakaru',id,on)}catch(err){toast(err?.message||'押せませんでした')}finally{wk.disabled=false}return}
- const rp=e.target.closest('[data-breport]');if(rp){if(needId()){setupOpen();idGate();return}if(!confirm('この投稿を運営に報告しますか？\n（個人名・悪口などが書かれているとき）'))return;try{await window.machiBoard.report(rp.dataset.breport);toast('報告しました')}catch(err){toast(err?.message||'報告できませんでした')}return}
- const bd=e.target.closest('[data-bdel]');if(bd){if(!confirm('自分の投稿を消しますか？\n「わかる」の数も消えます。'))return;try{await window.machiBoard.del(bd.dataset.bdel);toast('消しました')}catch(err){toast(err?.message||'消せませんでした')}return}
+ const wk=e.target.closest('[data-wakaru]');if(wk){if(needId()){setupOpen();idGate();return}const id=wk.dataset.wakaru,on=!(boardData?.posts||[]).find(p=>p.id===id)?.me;wk.disabled=true;try{await window.machiBoard.react('wakaru',id,on)}catch(err){boardErr(err,'押せませんでした')}finally{wk.disabled=false}return}
+ const rp=e.target.closest('[data-breport]');if(rp){if(needId()){setupOpen();idGate();return}if(!confirm('この投稿を運営に報告しますか？\n（個人名・悪口などが書かれているとき）'))return;try{await window.machiBoard.report(rp.dataset.breport);toast('報告しました')}catch(err){boardErr(err,'報告できませんでした')}return}
+ const bd=e.target.closest('[data-bdel]');if(bd){if(!confirm('自分の投稿を消しますか？\n「わかる」の数も消えます。'))return;try{await window.machiBoard.del(bd.dataset.bdel);toast('消しました')}catch(err){boardErr(err,'消せませんでした')}return}
  const tb=e.target.closest('[data-tano]');if(!tb)return;
  if(!window.machiBoard||trial){toast('共有モード（招待された人が開いたとき）で押せます');return}
  if(needId()){setupOpen();idGate();return}
  const k=tb.dataset.tano,on=!tanoOf(k).me;tb.disabled=true;
- try{await window.machiBoard.react('tanoshimi',k,on)}catch(err){toast(err?.message||'押せませんでした')}finally{tb.disabled=false}});
+ try{await window.machiBoard.react('tanoshimi',k,on)}catch(err){boardErr(err,'押せませんでした')}finally{tb.disabled=false}});
 window.machiBoard?.sub(m=>{boardData=m;if(openId==='hiroba'&&boardTab==='meyasu'&&$('#bList'))$('#bList').innerHTML=postsHTML();else if(openId==='hiroba')openBoard(true);else for(const b of document.querySelectorAll('#pb [data-tano]'))b.outerHTML=tanoBtn(b.dataset.tano)});
 function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calKeys.indexOf(gMonth),L={ok:'空き',ng:'×',yo:'予約',kari:'仮',past:'—'};
  let cells='';for(let k=0;k<first;k++)cells+='<i></i>';
@@ -777,7 +780,7 @@ $('#pb').addEventListener('click',async e=>{const gp=e.target.closest('[data-gop
  const j=e.target.closest('[data-j]');if(j&&db&&uid){const id=j.dataset.j;const cur=mine();const next=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id].slice(-30);
   joins={...joins,[uid]:next};renderFlags();try{await db.doc('joins/'+uid).set({ev:next})}catch(err){toast('保存できませんでした')}}
  const d=e.target.closest('[data-del]');if(d&&db){try{await db.doc('events/'+d.dataset.del).delete()}catch(err){toast('取り下げできませんでした')}}});
-$('#pb').addEventListener('submit',async e=>{e.preventDefault();if(!db||!uid)return;
+$('#pb').addEventListener('submit',async e=>{e.preventDefault();if(!db||!uid||e.target.id==='bForm')return;// 目安箱の送信は掲示板の処理で受ける
  if(e.target.id==='fClub'){await createClub();return}
  if(e.target.id==='fCode'){await joinByCode();return}
  if(e.target.id==='fPlot'){const pl=PLOTS.find(p=>'plot:'+p.id===openId);const t=$('#kT').value.trim(),dt=$('#kD').value,h=$('#kH').value.trim(),fc=$('#kC')?.value;if(!pl||!t||!/^\d{4}-\d\d-\d\d$/.test(dt))return;if(plotEv(pl)||clubAt(pl)){toast('ほかの人が先に使いました');return}

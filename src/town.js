@@ -41,6 +41,10 @@ export class Town extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS board_posts (id TEXT PRIMARY KEY, uid TEXT NOT NULL, nick TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS board_reports (uid TEXT NOT NULL, post TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, post))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS board_reacts (uid TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, kind, target))');
+    try { this.sql.exec('ALTER TABLE board_posts ADD COLUMN restored INTEGER NOT NULL DEFAULT 0'); } catch { /* もうある */ } // 運営が戻した印
+    this.sql.exec('CREATE TABLE IF NOT EXISTS board_log (uid TEXT NOT NULL, at INTEGER NOT NULL)'); // 書いた記録（消しても残す。1日の上限に使う）
+    this.sql.exec('CREATE INDEX IF NOT EXISTS board_reacts_target ON board_reacts (kind, target)');
+    this.boardTimer = null;
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -118,13 +122,8 @@ export class Town extends DurableObject {
           att.ok = false;
           {
             const row = typeof m.aid === 'string' ? this.sql.exec('SELECT tok FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray()[0] : null;
+            // 入場券はIDを作る・IDとあいことばで入るときだけ配る（番号とIDは他の人にも知られうるので、ここでは配らない）
             if (row?.tok) att.ok = typeof m.tok === 'string' && keyMatches(m.tok, row.tok);
-            else if (row) { // 入場券ができる前からIDで入っている機械：一度だけ配る
-              const tok = this.newTok();
-              this.sql.exec('UPDATE accounts SET tok = ? WHERE aid = ?', tok, m.aid);
-              this.safeSend(ws, { t: 'tok', tok });
-              att.ok = true;
-            }
           }
           ws.serializeAttachment(att);
           // 消されたIDで入ったままの機械には、ぬけてもらう
@@ -368,29 +367,42 @@ export class Town extends DurableObject {
   newTok() {
     return crypto.randomUUID().replace(/-/g, ''); // 32文字
   }
-  /** その人に送る掲示板の中身。本人の番号は入れず、「自分の投稿か・自分が押したか」だけ付ける */
-  boardMsg(uid) {
+  /** みんなに同じ部分（投稿と数）。配り直し1回につき1度だけ作る */
+  boardBase() {
     const tano = {};
-    for (const r of this.sql.exec("SELECT target, COUNT(*) AS n, MAX(uid = ?) AS me FROM board_reacts WHERE kind = 'tanoshimi' GROUP BY target", uid).toArray()) {
-      tano[r.target] = { n: r.n, me: !!r.me };
-    }
-    const posts = this.sql.exec(`SELECT p.id, p.text, p.nick, p.at, p.uid = ? AS mine,
-        (SELECT COUNT(*) FROM board_reacts r WHERE r.kind = 'wakaru' AND r.target = p.id) AS n,
-        EXISTS (SELECT 1 FROM board_reacts r WHERE r.kind = 'wakaru' AND r.target = p.id AND r.uid = ?) AS me
-      FROM board_posts p WHERE p.hidden = 0 ORDER BY p.at DESC`, uid, uid).toArray()
-      .map((r) => ({ id: r.id, text: r.text, nick: r.nick, at: r.at, n: r.n, mine: !!r.mine, me: !!r.me }));
+    for (const r of this.sql.exec("SELECT target, COUNT(*) AS n FROM board_reacts WHERE kind = 'tanoshimi' GROUP BY target").toArray()) tano[r.target] = r.n;
+    const n = new Map(this.sql.exec("SELECT target, COUNT(*) AS n FROM board_reacts WHERE kind = 'wakaru' GROUP BY target").toArray().map((r) => [r.target, r.n]));
+    const posts = this.sql.exec('SELECT id, uid, text, nick, at FROM board_posts WHERE hidden = 0 ORDER BY at DESC').toArray()
+      .map((r) => ({ id: r.id, uid: r.uid, text: r.text, nick: r.nick, at: r.at, n: n.get(r.id) || 0 }));
+    return { posts, tano };
+  }
+  /** その人に送る掲示板の中身。本人の番号は入れず、「自分の投稿か・自分が押したか」だけ付ける */
+  boardMsg(uid, base = this.boardBase()) {
+    const mine = new Set(uid ? this.sql.exec('SELECT kind, target FROM board_reacts WHERE uid = ?', uid).toArray().map((r) => r.kind + ':' + r.target) : []);
+    const tano = {};
+    for (const [k, n] of Object.entries(base.tano)) tano[k] = { n, me: mine.has('tanoshimi:' + k) };
+    const posts = base.posts.map((p) => ({ id: p.id, text: p.text, nick: p.nick, at: p.at, n: p.n, mine: !!uid && p.uid === uid, me: mine.has('wakaru:' + p.id) }));
     return { t: 'board', posts, tano };
   }
+  /** 掲示板を見ている人に配り直す。続けて変わったときは少し待ってまとめて1回にする */
   broadcastBoard() {
-    for (const ws of this.ctx.getWebSockets()) {
-      const a = ws.deserializeAttachment();
-      if (a?.board) this.safeSend(ws, this.boardMsg(a.uid));
+    if (this.boardTimer) return;
+    this.boardTimer = setTimeout(() => { this.boardTimer = null; this.sendBoard(); }, 200);
+  }
+  sendBoard() {
+    const socks = this.ctx.getWebSockets().filter((ws) => ws.deserializeAttachment()?.board);
+    if (!socks.length) return;
+    const base = this.boardBase(), cache = new Map();
+    for (const ws of socks) {
+      const uid = ws.deserializeAttachment()?.uid || '';
+      if (!cache.has(uid)) cache.set(uid, JSON.stringify(this.boardMsg(uid, base)));
+      this.safeSend(ws, cache.get(uid));
     }
   }
   /** 掲示板の操作は、入場券で確かめた接続だけ */
   boardOk(ws, att, fail) {
     if (!this.lim(ws).write()) { fail('操作が多すぎます。少し待ってください'); return false; }
-    if (!att.ok || !this.hasAcct(att.uid)) { fail('IDで入り直してから使えます'); return false; }
+    if (!att.ok || !this.hasAcct(att.uid)) { fail('掲示板を使うには、もう一度IDとあいことばで入ってください（名前と色を変える → IDで入る）'); return false; }
     return true;
   }
   boardReact(ws, att, m, reply, fail) {
@@ -409,13 +421,15 @@ export class Town extends DurableObject {
     const c = checkPostText(m.text);
     if (c.error) return fail(c.error);
     const now = Date.now();
-    const mine = this.sql.exec('SELECT at FROM board_posts WHERE uid = ?', att.uid).toArray().map((r) => r.at);
+    this.sql.exec('DELETE FROM board_log WHERE at < ?', now - 2 * 864e5);
+    const mine = this.sql.exec('SELECT at FROM board_log WHERE uid = ?', att.uid).toArray().map((r) => r.at);
     if (postsToday(mine, now) >= POST_PER_DAY) return fail(`目安箱に書けるのは1日${POST_PER_DAY}件までです`);
     if (this.sql.exec('SELECT COUNT(*) AS n FROM board_posts').one().n >= MAX_POSTS) return fail('これ以上は書けません');
     let nick = 'ゲスト';
     try { nick = String(JSON.parse(this.sql.exec('SELECT prof FROM accounts WHERE uid = ?', att.uid).toArray()[0]?.prof || '{}')?.nick || 'ゲスト').slice(0, 10) || 'ゲスト'; } catch { /* 名前なし */ }
     const id = crypto.randomUUID();
     this.sql.exec('INSERT INTO board_posts (id, uid, nick, text, at) VALUES (?, ?, ?, ?, ?)', id, att.uid, nick, c.text, now);
+    this.sql.exec('INSERT INTO board_log (uid, at) VALUES (?, ?)', att.uid, now);
     try { this.award(att.uid, 'board', id); } catch { /* 点がつかなくても投稿は保存済み */ }
     reply({ t: 'ok', id });
     this.broadcastBoard();
@@ -438,8 +452,9 @@ export class Town extends DurableObject {
     if (typeof m.id !== 'string' || !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ?', m.id).toArray().length) return fail('その投稿は見つかりません');
     const added = this.sql.exec('INSERT OR IGNORE INTO board_reports (uid, post, at) VALUES (?, ?, ?)', att.uid, m.id, Date.now()).rowsWritten > 0;
     const n = this.sql.exec('SELECT COUNT(*) AS n FROM board_reports WHERE post = ?', m.id).one().n;
-    // ちょうど3人目になったときだけ隠す（運営が戻した投稿は、それ以上の報告ではもう隠さない）
-    const hide = added && n === HIDE_AT && this.sql.exec('SELECT hidden FROM board_posts WHERE id = ?', m.id).one().hidden === 0;
+    // 3人になったら隠す。運営が戻した投稿は、そのあとの報告ではもう自動で隠さない
+    const cur = this.sql.exec('SELECT hidden, restored FROM board_posts WHERE id = ?', m.id).one();
+    const hide = added && n >= HIDE_AT && cur.hidden === 0 && cur.restored === 0;
     if (hide) this.sql.exec('UPDATE board_posts SET hidden = 1 WHERE id = ?', m.id);
     reply({ t: 'ok' }); // 隠れたかどうかは言わない
     if (hide) this.broadcastBoard();
@@ -535,6 +550,7 @@ export class Town extends DurableObject {
     for (const r of this.sql.exec('SELECT id FROM board_posts WHERE uid = ?', uid).toArray()) this.removePost(r.id);
     this.sql.exec('DELETE FROM board_reacts WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM board_reports WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM board_log WHERE uid = ?', uid);
     this.broadcastBoard();
     const ups = this.recentLvups();
     if (ups.some((x) => x.uid === uid)) { // 消したIDのレベルアップは流れる欄からも消す
@@ -626,7 +642,8 @@ export class Town extends DurableObject {
       const a = checkAid(body.aid), pe = checkPass(body.pass);
       if (a.error || pe) return Response.json({ error: a.error || pe }, { status: 400 });
       if (!this.sql.exec('SELECT 1 FROM accounts WHERE aid = ?', a.aid).toArray().length) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
-      this.sql.exec('UPDATE accounts SET rec = ? WHERE aid = ?', JSON.stringify(await hashPass(body.pass)), a.aid);
+      // 入場券も作り直す（前の入場券を持っている機械は、掲示板ではIDで入り直しになる）
+      this.sql.exec('UPDATE accounts SET rec = ?, tok = ? WHERE aid = ?', JSON.stringify(await hashPass(body.pass)), this.newTok(), a.aid);
       this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', a.aid);
       return Response.json({ ok: true });
     }
@@ -711,7 +728,8 @@ export class Town extends DurableObject {
     if (body?.op === 'board-hide' || body?.op === 'board-del') {
       if (typeof body.id !== 'string' || !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ?', body.id).toArray().length) return Response.json({ error: 'その投稿はありません' }, { status: 404 });
       if (body.op === 'board-del') this.removePost(body.id);
-      else this.sql.exec('UPDATE board_posts SET hidden = ? WHERE id = ?', body.hidden ? 1 : 0, body.id);
+      else if (body.hidden) this.sql.exec('UPDATE board_posts SET hidden = 1 WHERE id = ?', body.id);
+      else this.sql.exec('UPDATE board_posts SET hidden = 0, restored = 1 WHERE id = ?', body.id);
       this.broadcastBoard();
       return Response.json({ ok: true });
     }

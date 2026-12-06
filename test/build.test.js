@@ -23,6 +23,10 @@ describe('作ったマップ（public/index.html）', () => {
     expect(html).toContain('<script src="works.js"></script>');
     expect(html).toContain("id:'hiroba'");
   });
+  it('入場券のない古いIDの人には、入り直しを案内する', () => {
+    expect(html).toContain('function boardErr(');
+    expect(html).toContain('もう一度IDとあいことばで入り直してください');
+  });
   it('目安箱が書けるようになっている', () => {
     expect(html).toContain('南魚沼がこうなってほしい、を書こう');
     expect(html).toContain('個人名・悪口は書かない');

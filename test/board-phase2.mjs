@@ -42,6 +42,16 @@ export async function phase2({ A, A2, B, X, client, admin, aid, bid, PASS, sleep
   await B.mustFail({ t: 'board-react', kind: 'wakaru', target: crypto.randomUUID(), on: true }, 'ない投稿へのわかる');
   console.log('  ・ わかる：自分の投稿にも押せる・取り消せる・ない投稿は断られる：OK');
 
+  // ---- 続けて押しても、配り直しはまとめて1回 ----
+  const nb = () => B.inbox.filter((m) => m.t === 'board').length;
+  await sleep(500);
+  const nb0 = nb();
+  A.send({ t: 'board-react', kind: 'wakaru', target: id, on: true }); A.send({ t: 'board-react', kind: 'wakaru', target: id, on: false });
+  A.send({ t: 'board-react', kind: 'wakaru', target: id, on: true }); A.send({ t: 'board-react', kind: 'wakaru', target: id, on: false });
+  await sleep(1000);
+  if (nb() - nb0 !== 1) throw new Error(`続けて4回押して、配り直しが ${nb() - nb0} 回でした（1回のはず）`);
+  console.log('  ・ 続けて押しても配り直しはまとめて1回：OK');
+
   // ---- 他人の投稿は消せない ----
   await B.mustFail({ t: 'board-del', id }, '他人の投稿を消す');
 
@@ -74,6 +84,8 @@ export async function phase2({ A, A2, B, X, client, admin, aid, bid, PASS, sleep
   await admin({ op: 'board-hide', id, hidden: false });
   await B.boardWhere((m) => post(m, id), 'もう一度戻す');
   // 社長が戻した投稿は、4人目の報告ではもう自動で隠れない
+  // 報告した1人がIDを消して報告が2件に減り、別の人の報告でまた3件目になっても隠れない
+  const r1 = extra.shift(); await r1.c.must({ t: 'acct-del', aid: r1.a, pass: PASS }); r1.c.ws.close();
   const R3 = await mk(3);
   await R3.must({ t: 'board-report', id });
   await sleep(300);
@@ -89,6 +101,22 @@ export async function phase2({ A, A2, B, X, client, admin, aid, bid, PASS, sleep
   await admin({ op: 'board-del', id: id3 });
   await A.boardWhere((m) => !post(m, id3), '管理画面で消した投稿が消える');
   console.log('  ・ 自分の投稿を消せる・管理画面で消せる：OK');
+  const { id: id4 } = await B.must({ t: 'board-post', text: 'Bの3件目' });
+  await B.must({ t: 'board-del', id: id4 });
+  await B.mustFail({ t: 'board-post', text: '消して書き直した4件目' }, '消して書き直した4件目');
+  console.log('  ・ 消して書き直しても1日3件まで：OK');
+
+  // ---- あいことばを付け直すと、前の入場券は使えなくなる ----
+  const oldTok = (await B.must({ t: 'acct-login', aid: bid, pass: PASS })).tok;
+  await admin({ op: 'resetpass', aid: bid, pass: PASS });
+  const Y = client(); await Y.open;
+  const uB = 'uid-b-' + stamp;
+  Y.send({ t: 'hello', uid: uB, aid: bid, tok: oldTok }); await sleep(200);
+  await Y.mustFail({ t: 'board-react', kind: 'tanoshimi', target: 'rw:bokushi', on: true }, '付け直す前の入場券'); // B は今日もう3件書いたので、投稿ではなく楽しみで確かめる
+  const newTok = (await Y.must({ t: 'acct-login', aid: bid, pass: PASS })).tok;
+  if (!newTok || newTok === oldTok) throw new Error('あいことばを付け直しても入場券が変わりません');
+  Y.ws.close();
+  console.log('  ・ あいことばを付け直すと前の入場券は使えない：OK');
 
   // ---- IDを消すと投稿も消える ----
   await A.must({ t: 'acct-del', aid, pass: PASS });
