@@ -68,12 +68,16 @@
     <div id="accs"></div>
 
     <h2 id="clubT">クラブ <small id="clubN"></small></h2>
-    <p class="note">メンバーを外したり、代表・副代表・メンバーを切り替えたりできます。代表にした人は、マップの中でも承認・外す・副代表にするができます。クラブを消すと、メンバーの記録も一緒に消えます。「読書会」はマップに組み込みのクラブなので、消せません（代表もここで決めます）。</p>
+    <p class="note">メンバーを外したり、代表・副代表・メンバーを切り替えたりできます。代表にした人は、マップの中でも承認・外す・副代表にするができます。クラブを消すと、メンバーの記録とチャットも一緒に消えます。「読書会」はマップに組み込みのクラブなので、消せません（代表もここで決めます）。</p>
     <div id="clubs"></div>
 
     <h2 id="bdT">掲示板（目安箱） <small id="bdN"></small></h2>
     <p class="note">浦佐の広場の目安箱に書かれた投稿です。3人から報告されると自動で隠れます。隠れた投稿はマップのだれにも見えません。問題がなければ「戻す」で戻せます（戻した投稿は、そのあとの報告では自動で隠れません）。</p>
     <div id="bds"></div>
+
+    <h2 id="chT">クラブのチャット：報告された書き込み <small id="chN"></small></h2>
+    <p class="note">クラブのチャットのうち、メンバーから「報告」された書き込みだけが出ます（ふだんの中身は運営も見ません）。3人から報告されると自動で隠れます。問題がなければ「戻す」で戻せます（戻した書き込みは、そのあとの報告では自動で隠れません）。</p>
+    <div id="chs"></div>
 
     <h2 id="evT">予定 <small id="evN"></small></h2>
     <div id="evs"></div>
@@ -104,7 +108,8 @@
   async function load() {
     const [a, c, m, e, p] = await Promise.all([admin({ op: 'accounts' }), admin({ op: 'list', col: 'clubs' }), admin({ op: 'list', col: 'members' }), admin({ op: 'list', col: 'events' }), admin({ op: 'push-status' })]);
     const bd = await admin({ op: 'board-list' }).catch(() => ({ posts: [] }));
-    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p, posts: bd.posts };
+    const ch = await admin({ op: 'chat-reports' }).catch(() => ({ msgs: [] }));
+    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p, posts: bd.posts, chats: ch.msgs };
     render();
     $('#body').hidden = false;
   }
@@ -117,6 +122,13 @@
       <td>${esc(x.nick)}<br><span class="note">ID：${esc(x.aid || '（消えたID）')}</span></td>
       <td>わかる ${+x.n || 0}<br>報告 ${+x.reports || 0}</td>
       <td class="acts">${x.hidden ? `<button class="pri" data-act="bdshow" data-id="${esc(x.id)}">戻す</button>` : `<button data-act="bdhide" data-id="${esc(x.id)}">隠す</button>`}<button class="warn" data-act="bddel" data-id="${esc(x.id)}">消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">まだ投稿はありません。</p>';
+    const CH = data.chats || [];
+    $('#chN').textContent = CH.length + '件' + (CH.some((x) => x.hidden) ? `（隠れている ${CH.filter((x) => x.hidden).length}件）` : '');
+    $('#chs').innerHTML = CH.length ? `<table><thead><tr><th scope="col">書き込み</th><th scope="col">クラブ・書いた人</th><th scope="col">報告</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${CH.map((x) => `
+      <tr${x.hidden ? ' style="background:#fdecef"' : ''}><td>${x.hidden ? '<b>【隠れている】</b><br>' : ''}${esc(x.text).replace(/\n/g, '<br>')}<br><span class="note">${day(x.at)}</span></td>
+      <td>${esc(x.clubName)}<br>${esc(x.nick)}<br><span class="note">ID：${esc(x.aid || '（消えたID）')}</span></td>
+      <td>${+x.reports || 0}人</td>
+      <td class="acts">${x.hidden ? `<button class="pri" data-act="chshow" data-id="${esc(x.id)}">戻す</button>` : `<button data-act="chhide" data-id="${esc(x.id)}">隠す</button>`}<button class="warn" data-act="chdel" data-id="${esc(x.id)}">消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="note">報告された書き込みはありません。</p>';
     const P = data.push;
     $('#pushN').textContent = P.ready ? (P.paused ? '一時停止中' : '動いています') : '準備ができていません';
     $('#push').innerHTML = !P.ready ? '<p>通知の鍵（VAPID_PRIVATE）が Cloudflare に設定されていません。設定するまで通知は出ません。</p>'
@@ -231,15 +243,23 @@
         await admin({ op: 'setrole', id, role });
         say(`「${nick}」さんを${ROLES[role]}にしました`);
       } else if (act === 'delclub') {
-        if (!confirm(`クラブ「${name}」を消しますか？\nメンバーの記録も消えます。元に戻せません。`)) return;
+        if (!confirm(`クラブ「${name}」を消しますか？\nメンバーの記録とチャットも消えます。元に戻せません。`)) return;
         b.disabled = true;
-        for (const m of data.members.filter((m) => m.v.club === id)) await admin({ op: 'del', col: 'members', id: m.id });
-        await admin({ op: 'del', col: 'clubs', id });
+        await admin({ op: 'del', col: 'clubs', id }); // メンバー・チャットもいっしょに消える
         say(`クラブ「${name}」を消しました`);
       } else if (act === 'bdhide' || act === 'bdshow') {
         b.disabled = true;
         await admin({ op: 'board-hide', id, hidden: act === 'bdhide' });
         say(act === 'bdhide' ? '投稿を隠しました' : '投稿を戻しました');
+      } else if (act === 'chhide' || act === 'chshow') {
+        b.disabled = true;
+        await admin({ op: 'chat-hide', id, hidden: act === 'chhide' });
+        say(act === 'chhide' ? 'チャットの書き込みを隠しました' : 'チャットの書き込みを戻しました');
+      } else if (act === 'chdel') {
+        if (!confirm('このチャットの書き込みを消しますか？\n報告の記録も消えます。元に戻せません。')) return;
+        b.disabled = true;
+        await admin({ op: 'chat-del', id });
+        say('チャットの書き込みを消しました');
       } else if (act === 'bddel') {
         if (!confirm('この投稿を消しますか？\n「わかる」と報告の記録も消えます。元に戻せません。')) return;
         b.disabled = true;

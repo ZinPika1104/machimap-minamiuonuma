@@ -34,24 +34,22 @@ try {
   if (p.lv !== 1 || p.dokusho !== false || p.next !== 3) throw new Error('ID作成直後の中身が違います ' + JSON.stringify(p));
   console.log('  ・ IDを作る：1点・Lv1・読書会まだ：OK');
 
-  const memA = 'c-dokusho_' + uA;
-  await A.must({ t: 'set', col: 'members', id: memA, v: { club: 'c-dokusho', uid: uA, nick: 'たろう', col: '#ff4f8b', role: 'member', at: Date.now() } });
+  await A.must({ t: 'club-join', club: 'c-dokusho' });
   p = await A.pts(3, '読書会に入ったときの点');
   if (p.lv !== 2 || !p.up || p.dokusho !== true) throw new Error('読書会でLv2になっていません ' + JSON.stringify(p));
   console.log('  ・ 読書会に入る：3点・Lv2・お祝い・読書会済み：OK');
 
-  await A.must({ t: 'del', col: 'members', id: memA });
-  await A.must({ t: 'set', col: 'members', id: memA, v: { club: 'c-dokusho', uid: uA, nick: 'たろう', col: '#ff4f8b', role: 'member', at: Date.now() } });
+  await A.must({ t: 'club-leave', club: 'c-dokusho' });
+  await A.must({ t: 'club-join', club: 'c-dokusho' });
   await sleep(300);
   if (A.lastPts().total !== 3) throw new Error('抜けて入り直したら点が増えました');
   console.log('  ・ 抜けて入り直しても増えない：OK');
 
-  const fake = 'c-nai-' + aid + '_' + uA;
-  await A.must({ t: 'set', col: 'members', id: fake, v: { club: 'c-nai-' + aid, uid: uA, nick: 'たろう', col: '#ff4f8b', role: 'member', at: Date.now() } });
-  await A.must({ t: 'del', col: 'members', id: fake });
+  if ((await A.ask({ t: 'club-join', club: 'c-nai-' + aid })).t !== 'err') throw new Error('ないクラブに入れました');
+  if ((await A.ask({ t: 'set', col: 'members', id: 'c-nai-' + aid + '_' + uA, v: { club: 'c-nai-' + aid, uid: uA, role: 'member' } })).t !== 'err') throw new Error('今までの書き込みでメンバーを作れました');
   await sleep(300);
   if (A.lastPts().total !== 3) throw new Error('ないクラブに入った形で点がつきました');
-  console.log('  ・ ないクラブでは点がつかない：OK');
+  console.log('  ・ ないクラブには入れず、点もつかない：OK');
 
   await A2.must({ t: 'acct-login', aid, pass: PASS });
   p = await A2.pts(3, '2台目でIDで入ったときの点');
@@ -65,28 +63,22 @@ try {
   if (seen.peers.some((x) => 'total' in x || 'uid' in x)) throw new Error('一覧に点や番号が入っています');
   console.log('  ・ 他人の名札にLv2：OK');
 
-  const club = await B.must({ t: 'add', col: 'clubs', v: { name: 'テスト部', mark: 'テ', col: '#3b82f6', join: 'approve', about: '', plot: 'p-test', leader: uB, nick: 'はなこ', code: 'ABCDEF', at: Date.now() } });
+  // クラブを作ると、作った点（3点）と代表として入った点（2点）がいっしょにつく
+  const club = await B.must({ t: 'club-make', plot: 'p-test-' + aid.slice(2), v: { name: 'テスト部', mark: 'テ', col: '#3b82f6', join: 'approve', about: '' } });
   made.clubs.push(club.id);
-  await B.pts(4, 'クラブを作った点');
-  const memB = club.id + '_' + uB;
-  await B.must({ t: 'set', col: 'members', id: memB, v: { club: club.id, uid: uB, nick: 'はなこ', col: '#3b82f6', role: 'leader', at: Date.now() } });
-  made.members.push(memB);
-  await B.pts(6, '代表として入った点');
-  const club2 = await B.must({ t: 'add', col: 'clubs', v: { name: 'テスト部2', mark: 'テ', col: '#3b82f6', join: 'open', about: '', plot: 'p-test2', leader: uB, nick: 'はなこ', code: 'ABCDEG', at: Date.now() } });
+  await B.pts(6, 'クラブを作って代表として入った点');
+  const club2 = await B.must({ t: 'club-make', plot: 'p-test2-' + aid.slice(2), v: { name: 'テスト部2', mark: 'テ', col: '#3b82f6', join: 'open', about: '' } });
   made.clubs.push(club2.id);
-  await sleep(300);
-  if (B.lastPts().total !== 6) throw new Error('2つ目のクラブ作りで点がつきました');
-  console.log('  ・ クラブを作る：3点（2つ目は0点）・代表で入る：2点：OK');
+  await B.pts(7, '2つ目のクラブ（作った点は0、代表として入った点は1）');
+  console.log('  ・ クラブを作る：3点（2つ目は0点）・代表で入る：2点（2つ目は1点）：OK');
 
-  const memA2 = club.id + '_' + uA;
-  await A.must({ t: 'set', col: 'members', id: memA2, v: { club: club.id, uid: uA, nick: 'たろう', col: '#ff4f8b', role: 'pending', at: Date.now() } });
-  made.members.push(memA2);
+  await A.must({ t: 'club-join', club: club.id });
   await sleep(300);
   if (A.lastPts().total !== 3) throw new Error('申請中で点がつきました');
-  await B.must({ t: 'update', col: 'members', id: memA2, v: { role: 'member' } });
+  await B.must({ t: 'club-act', club: club.id, act: 'ok', uid: uA });
   await A.pts(4, '承認されたときの点');
   await sleep(200);
-  if (B.lastPts().total !== 6) throw new Error('承認した代表に点がつきました');
+  if (B.lastPts().total !== 7) throw new Error('承認した代表に点がつきました');
   console.log('  ・ 申請中は0点、承認で申請者に1点：OK');
 
   await A.must({ t: 'set', col: 'joins', id: uA, v: { ev: ['w1', 'w2', 'w3', 'w4'] } });
@@ -119,8 +111,8 @@ try {
 
   // 後片付け（IDを消すと点も消える）
   for (const id of made.events) await A.must({ t: 'del', col: 'events', id });
-  for (const id of made.members) await B.must({ t: 'del', col: 'members', id });
-  for (const id of made.clubs) await B.must({ t: 'del', col: 'clubs', id });
+  await A.must({ t: 'club-leave', club: club.id });
+  for (const id of made.clubs) await B.must({ t: 'club-leave', club: id }); // 代表1人だけなので、たたむ
   await A.must({ t: 'del', col: 'joins', id: uA });
   await A.must({ t: 'acct-del', aid, pass: PASS });
   await A.must({ t: 'acct-make', aid, pass: PASS });
@@ -142,8 +134,7 @@ try {
   console.error('PTS NG:', e.message);
   try {
     for (const id of made.events) await A.ask({ t: 'del', col: 'events', id });
-    for (const id of made.members) await B.ask({ t: 'del', col: 'members', id });
-    for (const id of made.clubs) await B.ask({ t: 'del', col: 'clubs', id });
+    for (const id of made.clubs) await B.ask({ t: 'club-leave', club: id });
     await A.ask({ t: 'acct-del', aid, pass: PASS });
     await B.ask({ t: 'acct-del', aid: bid, pass: PASS });
   } catch { /* 片付けられない分は管理用ページで */ }

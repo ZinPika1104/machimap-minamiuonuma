@@ -22,6 +22,10 @@
   const peerCbs = new Set();
   const boardCbs = new Set();      // 掲示板を見ている画面
   let boardLast = null;
+  // クラブのチャット：届いたもの（新しい書き込み・消えた・閉じられた・未読の数）を画面に渡す
+  const chatCbs = new Set();
+  let chatOpen = null; // いま開いているチャットのクラブ
+  const chatEmit = (m) => { for (const cb of chatCbs) { try { cb(m); } catch (err) { console.error(err); } } };
 
   function raw(m) {
     const s = JSON.stringify(m);
@@ -72,6 +76,7 @@
       syncPush(); // 通知を受け取っている機械は、いまの本人の番号で登録し直す
       if (lastPres) { presSentAt = Date.now(); ws.send(JSON.stringify({ t: 'pres', p: lastPres })); }
       while (queue.length) ws.send(queue.shift());
+      if (chatOpen) { const c = chatOpen; setTimeout(() => chatEmit({ t: 'chat-reload', club: c })); } // つなぎ直したら開き直してもらう
     });
     ws.addEventListener('message', (e) => {
       lastSeen = Date.now();
@@ -94,6 +99,12 @@
       } else if (m.t === 'board') { // 掲示板（目安箱と工事中の楽しみ）
         boardLast = m;
         for (const cb of boardCbs) { try { cb(m); } catch (err) { console.error(err); } }
+      } else if (m.t === 'unread') { // クラブごとの未読の数と、通知を切っているクラブ
+        window.machiChat.unread = { counts: m.counts || {}, muted: Array.isArray(m.muted) ? m.muted : [] };
+        chatEmit(m);
+      } else if (m.t === 'chat-msg' || m.t === 'chat-del' || m.t === 'chat-reload' || m.t === 'chat-gone') {
+        if (m.t === 'chat-gone' && m.club === chatOpen) chatOpen = null;
+        chatEmit(m);
       } else if (m.t === 'acct-gone') { // 運営がこのIDを消した
         window.machiAcct?.logout();
       } else if ((m.t === 'ok' || m.t === 'err') && pending.has(m.rid)) {
@@ -206,6 +217,27 @@
     post: (text) => request({ t: 'board-post', text }).then((m) => m.id),
     del: (id) => request({ t: 'board-del', id }),
     report: (id) => request({ t: 'board-report', id }),
+  };
+  // クラブ：作る・入る・抜ける・代表や副代表の操作は、部屋の側で決まりを確かめる
+  window.machiClub = {
+    make: (plot, v) => request({ t: 'club-make', plot, v }).then((m) => m.id),
+    join: (club, code) => request({ t: 'club-join', club, ...(code ? { code } : {}) }).then((m) => m.role),
+    leave: (club) => request({ t: 'club-leave', club }).then((m) => !!m.folded),
+    act: (club, act, uid) => request({ t: 'club-act', club, act, uid }),
+    code: (club) => request({ t: 'club-code', club }).then((m) => m.code || ''),
+  };
+  // クラブのチャット（メンバーだけ）
+  window.machiChat = {
+    unread: { counts: {}, muted: [] },
+    on(cb) { chatCbs.add(cb); return () => chatCbs.delete(cb); },
+    async open(club) { const m = await request({ t: 'chat-open', club }); chatOpen = club; return m; },
+    more: (club, before) => request({ t: 'chat-open', club, before }),
+    close() { if (chatOpen) { chatOpen = null; if (ready) raw({ t: 'chat-close' }); } },
+    current: () => chatOpen,
+    send: (club, text) => request({ t: 'chat-send', club, text }).then((m) => m.id),
+    del: (club, id) => request({ t: 'chat-del', club, id }),
+    report: (club, id) => request({ t: 'chat-report', club, id }),
+    mute: (club, on) => request({ t: 'chat-mute', club, on: !!on }),
   };
   // 通知（新しい予定が立ったら知らせる）。iPhone・iPad はホーム画面から開いたときだけ使える
   const nav = typeof navigator === 'object' ? navigator : {};

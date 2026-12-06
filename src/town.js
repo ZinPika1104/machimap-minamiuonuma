@@ -6,6 +6,8 @@ import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.
 import { allowedEndpoint, sendPush } from './webpush.js';
 import { noticeFor, quotaOk, dokushoNotice, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
 import { levelOf, decideAward } from './points.js';
+import { FIXED, isFixed, capOf, MY_MAX, IN_CLUB, newCode, checkClubInput, joinRole, canAct, publicClub } from './clubs.js';
+import { checkChatText, chatNotice, CHAT_PER_MIN, CHAT_KEEP, CHAT_PAGE, CHAT_PUSH_GAP, CHAT_HIDE_AT } from './chat.js';
 
 const MAX_CONN = 220;
 const PEERS_EVERY = 200; // ms
@@ -14,10 +16,9 @@ const MAX_ACCTS = 3000;
 const MAX_PUSH_SUBS = 3000;
 const PUSH_BATCH = 10; // 1回のタイマーで送る台数（無料プランの上限に合わせて小さく区切る）
 const PUSH_SUBJECT = 'https://machimap-minamiuonuma.otayuki1104.workers.dev';
-const FIXED_CLUB_IDS = ['c-dokusho']; // マップに組み込みのクラブ（共有データにクラブの記録がない）
+const FIXED_CLUB_IDS = Object.keys(FIXED); // マップに組み込みのクラブ（共有データにクラブの記録がない）
 const LVUP_KEEP_MS = 3600_000, LVUP_MAX = 3; // 流れる欄に出すレベルアップ：1時間以内の最新3件
 const DOKUSHO = 'c-dokusho'; // チュートリアルで入る読書会
-const IN_CLUB = ['leader', 'sub', 'member']; // 申請中（pending）は入っていない扱い
 const FAIL_MAX = 5, FAIL_WINDOW = 10 * 60_000; // 同じIDで間違えられるのは10分に5回まで
 
 export class Town extends DurableObject {
@@ -45,6 +46,13 @@ export class Town extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS board_log (uid TEXT NOT NULL, at INTEGER NOT NULL)'); // 書いた記録（消しても残す。1日の上限に使う）
     this.sql.exec('CREATE INDEX IF NOT EXISTS board_reacts_target ON board_reacts (kind, target)');
     this.boardTimer = null;
+    // クラブのチャット：書き込み・報告・どこまで読んだか・最後に通知した時刻・通知を切ったクラブ
+    this.sql.exec('CREATE TABLE IF NOT EXISTS chat_msgs (id TEXT PRIMARY KEY, club TEXT NOT NULL, uid TEXT NOT NULL, nick TEXT NOT NULL, col TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, restored INTEGER NOT NULL DEFAULT 0)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS chat_msgs_club ON chat_msgs (club, at)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS chat_reports (uid TEXT NOT NULL, msg TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, msg))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS chat_reads (uid TEXT NOT NULL, club TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, club))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS chat_push (uid TEXT NOT NULL, club TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, club))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS chat_mute (uid TEXT NOT NULL, club TEXT NOT NULL, PRIMARY KEY (uid, club))');
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -91,8 +99,13 @@ export class Town extends DurableObject {
   remove(col, id) {
     this.sql.exec('DELETE FROM docs WHERE col = ? AND id = ?', col, id);
   }
+  /** みんなに配る形（クラブの招待コードは外す） */
+  pubRows(col) {
+    const docs = this.rows(col);
+    return col === 'clubs' ? docs.map((d) => ({ id: d.id, v: publicClub(d.v) })) : docs;
+  }
   broadcastSnap(col) {
-    const msg = JSON.stringify({ t: 'snap', col, docs: this.rows(col) });
+    const msg = JSON.stringify({ t: 'snap', col, docs: this.pubRows(col) });
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.deserializeAttachment()?.subs?.includes(col)) this.safeSend(ws, msg);
     }
@@ -134,7 +147,10 @@ export class Town extends DurableObject {
           ws.serializeAttachment(att);
           // 消されたIDで入ったままの機械には、ぬけてもらう
           if (typeof m.aid === 'string' && !this.sql.exec('SELECT 1 FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray().length) this.safeSend(ws, { t: 'acct-gone' });
-          else if (this.hasAcct(att.uid)) this.safeSend(ws, this.ptsMsg(att.uid));
+          else if (this.hasAcct(att.uid)) {
+            this.safeSend(ws, this.ptsMsg(att.uid));
+            if (att.ok) this.safeSend(ws, this.unreadMsg(att.uid));
+          }
           this.safeSend(ws, this.lvupsMsg());
           this.schedulePeers();
           return;
@@ -142,12 +158,12 @@ export class Town extends DurableObject {
           if (!Object.hasOwn(COLS, m.col)) return fail('知らない種類のデータです');
           if (!att.subs.includes(m.col)) att.subs.push(m.col);
           ws.serializeAttachment(att);
-          this.safeSend(ws, { t: 'snap', col: m.col, docs: this.rows(m.col) });
+          this.safeSend(ws, { t: 'snap', col: m.col, docs: this.pubRows(m.col) });
           return;
         case 'get': {
           if (!Object.hasOwn(COLS, m.col)) return fail('知らない種類のデータです');
           const v = typeof m.id === 'string' ? this.getDoc(m.col, m.id) : null;
-          return reply({ t: 'ok', exists: !!v, v });
+          return reply({ t: 'ok', exists: !!v, v: m.col === 'clubs' ? publicClub(v) : v });
         }
         case 'pres': {
           if (!this.lim(ws).pres()) return; // 多すぎる位置は捨てる
@@ -179,6 +195,10 @@ export class Town extends DurableObject {
           return this.boardDel(ws, att, m, reply, fail);
         case 'board-report':
           return this.boardReport(ws, att, m, reply, fail);
+        case 'club-make': case 'club-join': case 'club-leave': case 'club-act': case 'club-code':
+          return this.club(ws, att, m, reply, fail);
+        case 'chat-open': case 'chat-close': case 'chat-send': case 'chat-del': case 'chat-report': case 'chat-mute':
+          return this.chat(ws, att, m, reply, fail);
         default:
           return;
       }
@@ -191,6 +211,8 @@ export class Town extends DurableObject {
     if (!this.lim(ws).write()) return fail('書き込みが多すぎます。少し待ってください');
     if (!this.hasAcct(ws.deserializeAttachment()?.uid)) return fail('IDを作るか、IDで入ってから使えます');
     const col = m.col;
+    // クラブとメンバーは専用の操作（club-…）だけで変える。部屋の側で決まりを守るため
+    if (col === 'clubs' || col === 'members') return fail('クラブの操作は、マップを読み込み直してからもう一度どうぞ');
     if (m.t === 'del') {
       const err = checkWrite(col, m.id, {});
       if (err) return fail(err);
@@ -466,6 +488,282 @@ export class Town extends DurableObject {
     if (hide) this.broadcastBoard();
   }
 
+  // ---- クラブ（入る・抜ける・承認などは部屋の側で決まりを守る） ----
+  /** クラブの記録（組み込みのクラブは決まった中身） */
+  clubInfo(id) {
+    if (typeof id !== 'string' || !id || id.length > 80) return null;
+    if (isFixed(id)) return { ...FIXED[id], id, code: '' };
+    const v = this.getDoc('clubs', id);
+    return v ? { ...v, id } : null;
+  }
+  memberOf(club, uid) {
+    return uid ? this.getDoc('members', club + '_' + uid) : null;
+  }
+  roleOf(club, uid) {
+    return this.memberOf(club, uid)?.role || null;
+  }
+  /** そのクラブに入っている人（申請中を除く）の本人の番号 */
+  clubUids(club) {
+    return this.sql.exec("SELECT json_extract(v, '$.uid') AS uid FROM docs WHERE col = 'members' AND json_extract(v, '$.club') = ? AND json_extract(v, '$.role') IN ('leader', 'sub', 'member')", club).toArray().map((r) => r.uid);
+  }
+  /** その人が入っている・申請しているクラブの数（もうないクラブは数えない） */
+  myClubCount(uid) {
+    return this.memberDocs(uid).filter((d) => this.clubInfo(d.v.club)).length;
+  }
+  profOf(uid) {
+    let p = {};
+    try { p = JSON.parse(this.sql.exec('SELECT prof FROM accounts WHERE uid = ?', uid).toArray()[0]?.prof || '{}') || {}; } catch { /* 名前なし */ }
+    return { nick: String(p.nick || 'ゲスト').slice(0, 10) || 'ゲスト', col: /^#[0-9a-fA-F]{3,8}$/.test(String(p.col || '')) ? p.col : '#9aa0b5' };
+  }
+  /** クラブとチャットの操作は、入場券で確かめた接続だけ */
+  idOk(ws, att, fail, what) {
+    if (!this.lim(ws).write()) { fail('操作が多すぎます。少し待ってください'); return false; }
+    if (!att.ok || !this.hasAcct(att.uid)) { fail(`${what}を使うには、もう一度IDとあいことばで入ってください（名前と色を変える → IDで入る）`); return false; }
+    return true;
+  }
+  club(ws, att, m, reply, fail) {
+    if (!this.idOk(ws, att, fail, 'クラブ')) return;
+    const uid = att.uid;
+    if (m.t === 'club-make') {
+      const c = checkClubInput(m.v);
+      if (c.error) return fail(c.error);
+      const plot = String(m.plot ?? '');
+      if (!/^p-[a-z0-9-]{1,40}$/.test(plot)) return fail('空き地が正しくありません');
+      if (Object.values(FIXED).some((f) => f.plot === plot) || this.sql.exec("SELECT 1 FROM docs WHERE col = 'clubs' AND json_extract(v, '$.plot') = ?", plot).toArray().length) return fail('ほかの人が先に使いました');
+      if (this.myClubCount(uid) >= MY_MAX) return fail(`入れるクラブは${MY_MAX}つまでです`);
+      if (this.count('clubs') >= COLS.clubs) return fail('これ以上は登録できません');
+      const p = this.profOf(uid), id = crypto.randomUUID(), now = Date.now();
+      this.put('clubs', id, { ...c.club, plot, leader: uid, nick: p.nick, code: newCode(), at: now });
+      this.put('members', id + '_' + uid, { club: id, uid, nick: p.nick, col: p.col, role: 'leader', at: now });
+      try { this.award(uid, 'club-make', id); this.award(uid, 'club', id); } catch { /* 点がつかなくても作成は済み */ }
+      this.broadcastSnap('clubs'); this.broadcastSnap('members');
+      this.sendUnread(uid);
+      return reply({ t: 'ok', id });
+    }
+    const info = this.clubInfo(m.club);
+    if (!info) return fail('そのクラブはありません');
+    const cid = info.id, mine = this.roleOf(cid, uid);
+    if (m.t === 'club-join') {
+      if (mine) return fail(mine === 'pending' ? 'もう申請しています' : 'もう入っています');
+      if (this.myClubCount(uid) >= MY_MAX) return fail(`入れるクラブは${MY_MAX}つまでです`);
+      const j = joinRole(info, m.code);
+      if (j.error) return fail(j.error);
+      if (j.role !== 'pending' && this.clubUids(cid).length >= capOf(cid)) return fail(`このクラブは満員です（${capOf(cid)}人）`);
+      const p = this.profOf(uid);
+      this.put('members', cid + '_' + uid, { club: cid, uid, nick: p.nick, col: p.col, role: j.role, at: Date.now() });
+      if (j.role !== 'pending') { try { this.award(uid, 'club', cid); } catch { /* 点なし */ } }
+      this.broadcastSnap('members');
+      this.sendUnread(uid);
+      return reply({ t: 'ok', role: j.role });
+    }
+    if (m.t === 'club-leave') {
+      if (!mine) return fail('このクラブには入っていません');
+      if (mine === 'leader' && !isFixed(cid)) {
+        if (this.clubUids(cid).length > 1) return fail('先にだれかに代表を渡してください');
+        this.removeClub(cid); // 代表1人だけ：クラブをたたむ
+        return reply({ t: 'ok', folded: true });
+      }
+      this.remove('members', cid + '_' + uid);
+      this.leftClub(uid, cid);
+      this.broadcastSnap('members');
+      return reply({ t: 'ok' });
+    }
+    if (m.t === 'club-code') {
+      if (mine !== 'leader' && mine !== 'sub') return fail('代表・副代表だけが見られます');
+      return reply({ t: 'ok', code: info.code || '' });
+    }
+    // club-act：代表・副代表がほかのメンバーにする操作
+    const target = typeof m.uid === 'string' ? m.uid : '';
+    if (target === uid) return fail('自分には使えません');
+    const tm = this.memberOf(cid, target);
+    const err = canAct(mine, m.act, tm?.role, isFixed(cid));
+    if (err) return fail(err);
+    const tid = cid + '_' + target;
+    if (m.act === 'ok') {
+      if (this.clubUids(cid).length >= capOf(cid)) return fail(`このクラブは満員です（${capOf(cid)}人）`);
+      this.put('members', tid, { ...tm, role: 'member' });
+      try { this.award(target, 'club', cid); } catch { /* 点なし */ }
+      this.sendUnread(target);
+    } else if (m.act === 'no' || m.act === 'kick') {
+      this.remove('members', tid);
+      this.leftClub(target, cid);
+    } else if (m.act === 'sub' || m.act === 'mem') {
+      this.put('members', tid, { ...tm, role: m.act === 'sub' ? 'sub' : 'member' });
+    } else if (m.act === 'boss') {
+      this.put('members', tid, { ...tm, role: 'leader' });
+      this.put('members', cid + '_' + uid, { ...this.memberOf(cid, uid), role: 'sub' });
+      const c = this.getDoc('clubs', cid);
+      if (c) this.put('clubs', cid, { ...c, leader: target, nick: tm.nick });
+      this.broadcastSnap('clubs');
+    }
+    this.broadcastSnap('members');
+    return reply({ t: 'ok' });
+  }
+  /** クラブを消す（メンバー・チャットもいっしょに） */
+  removeClub(cid) {
+    const uids = this.rows('members').filter((d) => d.v.club === cid).map((d) => { this.remove('members', d.id); return d.v.uid; });
+    this.remove('clubs', cid);
+    this.sql.exec('DELETE FROM chat_reports WHERE msg IN (SELECT id FROM chat_msgs WHERE club = ?)', cid);
+    for (const t of ['chat_msgs', 'chat_reads', 'chat_push', 'chat_mute']) this.sql.exec(`DELETE FROM ${t} WHERE club = ?`, cid);
+    for (const u of uids) this.leftClub(u, cid);
+    this.broadcastSnap('clubs'); this.broadcastSnap('members');
+  }
+  /** クラブから抜けた・外された人：開いていたチャットを閉じ、数を送り直す */
+  leftClub(uid, cid) {
+    this.sql.exec('DELETE FROM chat_push WHERE uid = ? AND club = ?', uid, cid);
+    this.sql.exec('DELETE FROM chat_mute WHERE uid = ? AND club = ?', uid, cid);
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment();
+      if (a?.uid !== uid || a.chat !== cid) continue;
+      a.chat = null;
+      w.serializeAttachment(a);
+      this.safeSend(w, { t: 'chat-gone', club: cid });
+    }
+    this.sendUnread(uid);
+  }
+
+  // ---- クラブのチャット（メンバーだけに送る） ----
+  /** その人の未読の数（入っているクラブごと）と、通知を切っているクラブ */
+  unreadMsg(uid) {
+    const counts = {};
+    for (const d of this.memberDocs(uid)) {
+      const cid = d.v.club;
+      if (!IN_CLUB.includes(d.v.role) || !this.clubInfo(cid)) continue;
+      const read = this.sql.exec('SELECT at FROM chat_reads WHERE uid = ? AND club = ?', uid, cid).toArray()[0]?.at || 0;
+      const since = Math.max(read, +d.v.at || 0);
+      counts[cid] = this.sql.exec('SELECT COUNT(*) AS n FROM chat_msgs WHERE club = ? AND uid != ? AND hidden = 0 AND at > ?', cid, uid, since).one().n;
+    }
+    const muted = this.sql.exec('SELECT club FROM chat_mute WHERE uid = ?', uid).toArray().map((r) => r.club);
+    return { t: 'unread', counts, muted };
+  }
+  sendUnread(uid) {
+    let msg = null;
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment();
+      if (a?.uid !== uid || !a.ok) continue;
+      msg ??= JSON.stringify(this.unreadMsg(uid));
+      this.safeSend(w, msg);
+    }
+  }
+  markRead(uid, cid, at = Date.now()) {
+    this.sql.exec('INSERT INTO chat_reads (uid, club, at) VALUES (?, ?, ?) ON CONFLICT (uid, club) DO UPDATE SET at = MAX(at, excluded.at)', uid, cid, at);
+  }
+  /** そのチャットを開いている、メンバーの接続 */
+  chatViewers(cid) {
+    const inClub = new Set(this.clubUids(cid));
+    return this.ctx.getWebSockets().filter((w) => { const a = w.deserializeAttachment(); return a?.ok && a.chat === cid && inClub.has(a.uid); });
+  }
+  chatRow(r, uid) {
+    return { id: r.id, n: r.n, nick: r.nick, col: r.col, text: r.text, at: r.at, mine: r.uid === uid };
+  }
+  chat(ws, att, m, reply, fail) {
+    if (m.t === 'chat-close') {
+      att.chat = null;
+      ws.serializeAttachment(att);
+      return reply({ t: 'ok' });
+    }
+    if (!this.idOk(ws, att, fail, 'チャット')) return;
+    const uid = att.uid, info = this.clubInfo(m.club);
+    if (!info) return fail('そのクラブはありません');
+    const cid = info.id, role = this.roleOf(cid, uid);
+    if (!IN_CLUB.includes(role)) return fail('チャットはクラブのメンバーだけが使えます');
+    if (m.t === 'chat-open') {
+      const before = Number.isInteger(m.before) && m.before > 0 ? m.before : null;
+      if (!before) {
+        att.chat = cid;
+        ws.serializeAttachment(att);
+        this.markRead(uid, cid);
+        this.sendUnread(uid);
+      }
+      const rows = this.sql.exec(`SELECT rowid AS n, id, uid, nick, col, text, at FROM chat_msgs WHERE club = ? AND hidden = 0${before ? ' AND rowid < ?' : ''} ORDER BY rowid DESC LIMIT ?`, ...(before ? [cid, before, CHAT_PAGE + 1] : [cid, CHAT_PAGE + 1])).toArray();
+      const more = rows.length > CHAT_PAGE;
+      const msgs = rows.slice(0, CHAT_PAGE).reverse().map((r) => this.chatRow(r, uid));
+      const muted = this.sql.exec('SELECT 1 FROM chat_mute WHERE uid = ? AND club = ?', uid, cid).toArray().length > 0;
+      return reply({ t: 'ok', club: cid, msgs, more, muted, role });
+    }
+    if (m.t === 'chat-mute') {
+      if (m.on) this.sql.exec('INSERT OR IGNORE INTO chat_mute (uid, club) VALUES (?, ?)', uid, cid);
+      else this.sql.exec('DELETE FROM chat_mute WHERE uid = ? AND club = ?', uid, cid);
+      this.sendUnread(uid);
+      return reply({ t: 'ok', muted: !!m.on });
+    }
+    if (m.t === 'chat-send') {
+      const c = checkChatText(m.text);
+      if (c.error) return fail(c.error);
+      const now = Date.now();
+      if (this.sql.exec('SELECT COUNT(*) AS n FROM chat_msgs WHERE uid = ? AND at > ?', uid, now - 60_000).one().n >= CHAT_PER_MIN) return fail(`書けるのは1分に${CHAT_PER_MIN}件までです。少し待ってください`);
+      const p = this.profOf(uid), id = crypto.randomUUID();
+      this.sql.exec('INSERT INTO chat_msgs (id, club, uid, nick, col, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, cid, uid, p.nick, p.col, c.text, now);
+      const n = this.sql.exec('SELECT rowid AS n FROM chat_msgs WHERE id = ?', id).one().n;
+      if (this.sql.exec('SELECT COUNT(*) AS n FROM chat_msgs WHERE club = ?', cid).one().n > CHAT_KEEP) { // 古いものから消す
+        this.sql.exec('DELETE FROM chat_reports WHERE msg IN (SELECT id FROM chat_msgs WHERE club = ? ORDER BY rowid DESC LIMIT -1 OFFSET ?)', cid, CHAT_KEEP);
+        this.sql.exec('DELETE FROM chat_msgs WHERE id IN (SELECT id FROM chat_msgs WHERE club = ? ORDER BY rowid DESC LIMIT -1 OFFSET ?)', cid, CHAT_KEEP);
+      }
+      reply({ t: 'ok', id });
+      const row = { n, id, uid, nick: p.nick, col: p.col, text: c.text, at: now };
+      const viewing = new Set();
+      for (const w of this.chatViewers(cid)) {
+        const a = w.deserializeAttachment();
+        viewing.add(a.uid);
+        this.safeSend(w, { t: 'chat-msg', club: cid, msg: this.chatRow(row, a.uid) });
+      }
+      for (const u of viewing) this.markRead(u, cid, now);
+      const online = new Set(this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.uid));
+      const members = this.clubUids(cid);
+      for (const u of members) if (u !== uid && online.has(u)) this.sendUnread(u);
+      try { this.queueChatPush(cid, info.name, uid, members, viewing, now); } catch { /* 通知に失敗しても書き込みは保存済み */ }
+      return;
+    }
+    const msg = typeof m.id === 'string' ? this.sql.exec('SELECT uid, hidden, restored FROM chat_msgs WHERE id = ? AND club = ?', m.id, cid).toArray()[0] : null;
+    if (!msg) return fail('その書き込みは見つかりません');
+    if (m.t === 'chat-del') {
+      if (msg.uid !== uid && role !== 'leader' && role !== 'sub') return fail('自分の書き込みだけ消せます');
+      this.removeChatMsg(m.id);
+      reply({ t: 'ok' });
+      return this.chatGoneMsg(cid, m.id);
+    }
+    // chat-report
+    if (msg.uid === uid) return fail('自分の書き込みは報告できません');
+    const added = this.sql.exec('INSERT OR IGNORE INTO chat_reports (uid, msg, at) VALUES (?, ?, ?)', uid, m.id, Date.now()).rowsWritten > 0;
+    const n = this.sql.exec('SELECT COUNT(*) AS n FROM chat_reports WHERE msg = ?', m.id).one().n;
+    const hide = added && n >= CHAT_HIDE_AT && msg.hidden === 0 && msg.restored === 0; // 運営が戻したものは、もう自動で隠さない
+    if (hide) this.sql.exec('UPDATE chat_msgs SET hidden = 1 WHERE id = ?', m.id);
+    reply({ t: 'ok' }); // 隠れたかどうかは言わない
+    if (hide) this.chatGoneMsg(cid, m.id);
+  }
+  removeChatMsg(id) {
+    this.sql.exec('DELETE FROM chat_msgs WHERE id = ?', id);
+    this.sql.exec('DELETE FROM chat_reports WHERE msg = ?', id);
+  }
+  /** 消えた・隠れた書き込みを、開いている人の画面から消し、数を送り直す */
+  chatGoneMsg(cid, id) {
+    for (const w of this.chatViewers(cid)) this.safeSend(w, { t: 'chat-del', club: cid, id });
+    const online = new Set(this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.uid));
+    for (const u of this.clubUids(cid)) if (online.has(u)) this.sendUnread(u);
+  }
+  /** 開いている人の画面を読み込み直してもらう（運営が戻したときなど） */
+  chatReload(cid) {
+    for (const w of this.chatViewers(cid)) this.safeSend(w, { t: 'chat-reload', club: cid });
+    const online = new Set(this.ctx.getWebSockets().map((w) => w.deserializeAttachment()?.uid));
+    for (const u of this.clubUids(cid)) if (online.has(u)) this.sendUnread(u);
+  }
+  /** 新しい書き込みの通知：1人1クラブにつき1時間に1回まで。開いている人・切っている人・書いた本人には送らない */
+  queueChatPush(cid, name, writer, members, viewing, now) {
+    if (!this.vapid() || this.pushPaused()) return 0;
+    const muted = new Set(this.sql.exec('SELECT uid FROM chat_mute WHERE club = ?', cid).toArray().map((r) => r.uid));
+    const last = new Map(this.sql.exec('SELECT uid, at FROM chat_push WHERE club = ?', cid).toArray().map((r) => [r.uid, r.at]));
+    let sent = 0;
+    for (const u of members) {
+      if (u === writer || viewing.has(u) || muted.has(u) || now - (last.get(u) || 0) < CHAT_PUSH_GAP) continue;
+      const n = this.enqueue(chatNotice(name), 'SELECT endpoint FROM push_subs WHERE uid = ?', u);
+      if (n) {
+        this.sql.exec('INSERT INTO chat_push (uid, club, at) VALUES (?, ?, ?) ON CONFLICT (uid, club) DO UPDATE SET at = excluded.at', u, cid, now);
+        sent += n;
+      }
+    }
+    return sent;
+  }
+
   // ---- いま街にいる人 ----
   schedulePeers() {
     if (this.peersTimer) return;
@@ -558,6 +856,11 @@ export class Town extends DurableObject {
     this.sql.exec('DELETE FROM board_reports WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM board_log WHERE uid = ?', uid);
     this.broadcastBoard();
+    // クラブのチャット：その人の書き込み・報告・既読・通知の設定
+    const chatClubs = this.sql.exec('SELECT DISTINCT club FROM chat_msgs WHERE uid = ?', uid).toArray().map((r) => r.club);
+    this.sql.exec('DELETE FROM chat_reports WHERE msg IN (SELECT id FROM chat_msgs WHERE uid = ?)', uid);
+    for (const t of ['chat_msgs', 'chat_reports', 'chat_reads', 'chat_push', 'chat_mute']) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
+    for (const c of chatClubs) this.chatReload(c);
     const ups = this.recentLvups();
     if (ups.some((x) => x.uid === uid)) { // 消したIDのレベルアップは流れる欄からも消す
       this.saveLvups(ups.filter((x) => x.uid !== uid));
@@ -720,6 +1023,7 @@ export class Town extends DurableObject {
       }
       this.put('members', mid, { ...cur, role });
       this.broadcastSnap('members'); this.broadcastSnap('clubs');
+      this.sendUnread(cur.uid);
       return Response.json({ ok: true, id: mid, role });
     }
     // 掲示板（目安箱）：全投稿の一覧（隠れたものも。書いた人のID・報告の数・わかるの数つき）、隠す・戻す、消す
@@ -739,13 +1043,33 @@ export class Town extends DurableObject {
       this.broadcastBoard();
       return Response.json({ ok: true });
     }
+    // クラブのチャット：報告された・隠れた書き込みだけの一覧（ふだんの中身は運営も見ない。2026-12-06 社長）
+    if (body?.op === 'chat-reports') {
+      const msgs = this.sql.exec(`SELECT m.id, m.club, m.text, m.nick, m.at, m.hidden, a.aid,
+          (SELECT COUNT(*) FROM chat_reports r WHERE r.msg = m.id) AS reports
+        FROM chat_msgs m LEFT JOIN accounts a ON a.uid = m.uid
+        WHERE m.hidden = 1 OR EXISTS (SELECT 1 FROM chat_reports r WHERE r.msg = m.id) ORDER BY m.at DESC`).toArray()
+        .map((r) => ({ id: r.id, club: r.club, clubName: this.clubInfo(r.club)?.name || '（消えたクラブ）', text: r.text, nick: r.nick, at: r.at, hidden: !!r.hidden, aid: r.aid || '', reports: r.reports }));
+      return Response.json({ msgs });
+    }
+    if (body?.op === 'chat-hide' || body?.op === 'chat-del') {
+      const row = typeof body.id === 'string' ? this.sql.exec('SELECT club FROM chat_msgs WHERE id = ?', body.id).toArray()[0] : null;
+      if (!row) return Response.json({ error: 'その書き込みはありません' }, { status: 404 });
+      if (body.op === 'chat-del') { this.removeChatMsg(body.id); this.chatGoneMsg(row.club, body.id); }
+      else if (body.hidden) { this.sql.exec('UPDATE chat_msgs SET hidden = 1 WHERE id = ?', body.id); this.chatGoneMsg(row.club, body.id); }
+      else { this.sql.exec('UPDATE chat_msgs SET hidden = 0, restored = 1 WHERE id = ?', body.id); this.chatReload(row.club); }
+      return Response.json({ ok: true });
+    }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
     if (body.op === 'del' && typeof body.id === 'string') {
+      if (body.col === 'clubs') { this.removeClub(body.id); return Response.json({ ok: true }); } // メンバー・チャットもいっしょに
+      const before = body.col === 'members' ? this.getDoc('members', body.id) : null;
       this.remove(body.col, body.id);
       this.broadcastSnap(body.col);
+      if (before?.uid && before?.club) this.leftClub(before.uid, before.club);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole・board-list・board-hide・board-del です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole・board-list・board-hide・board-del・chat-reports・chat-hide・chat-del です' }, { status: 400 });
   }
 }

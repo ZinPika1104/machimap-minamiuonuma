@@ -79,6 +79,18 @@ button,input{font:inherit;color:inherit}
 .bpost .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bpost .row .m{flex:1}
 .bsort{display:flex;gap:6px;align-items:center;margin:12px 0 8px}.bsort .sbtn.on{background:var(--ink);color:#fff}
+.ubadge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#e11d48;color:#fff;font-size:12px;font-weight:800;line-height:1;border:2px solid #fff;margin-left:6px}
+.club-row .ubadge{order:9;align-self:flex-start;margin:0;color:#fff;font-size:12px}
+#clubsBtn{position:relative}#clubsBtn .ubadge{position:absolute;top:-6px;right:-6px;margin:0}
+.clist{max-height:46vh;overflow:auto;border:2px solid var(--ink);border-radius:14px;background:#fff;padding:8px;margin-bottom:8px}
+.cmsg{padding:6px 4px;border-bottom:1px dashed #d8dbe6}.cmsg:last-child{border-bottom:0}
+.cmsg .who{display:flex;align-items:center;gap:6px;font-size:13px}.cmsg .who .m{margin-left:auto}
+.cmsg .who .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink);flex:none}
+.cmsg p{margin:2px 0 0 16px;white-space:pre-wrap;word-break:break-word;font-size:15px}
+.cmsg.mine{background:#fff7d6;border-radius:10px}
+.cmsg .acts{margin-left:16px;display:flex;gap:10px}.cmsg .acts .del{min-height:28px;font-size:12px}
+.cnote{border:2px solid var(--ink);border-radius:14px;background:#fff7d6;padding:10px 12px;margin-bottom:10px;font-size:13px}.cnote ul{margin:6px 0 8px;padding-left:18px}
+.cmute{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--sub);margin-top:8px}
 .btabs{display:flex;gap:6px;margin:0 0 10px}.btabs .sbtn{flex:1;min-height:38px;font-size:14px}.btabs .sbtn.on{background:var(--ink);color:#fff}
 .work{padding-bottom:12px;margin-bottom:12px;border-bottom:1.5px dashed #c9cfdb}.work:last-child{border-bottom:0}
 .work h3 small{font-weight:600;color:var(--sub);font-size:12px;margin-left:4px}.work .row{margin-top:6px}
@@ -700,7 +712,7 @@ const pName=id=>{const p=PLACES.find(q=>q.id===id);return p?AREAS.find(a=>a.id==
 const aName=p=>AREAS.find(a=>a.id===p.area).name;
 const count=id=>Object.values(joins).filter(a=>Array.isArray(a)&&a.includes(id)).length;
 const mine=()=>uid&&Array.isArray(joins[uid])?joins[uid]:[];
-function renderFlags(){drawLabels();renderRemind();
+function renderFlags(){drawLabels();renderRemind();clubsBadge();
  const lvTxt=trial?[]:(window.machiLvup?.list||[]).filter(x=>Date.now()-(+x.at||0)<3600e3).slice(-3).reverse().map(x=>`🎉 ${String(x.nick||'だれか').slice(0,10)}さんがLv${+x.lv||2}になりました`);
  const ilOn=typeof ILLUM!=='undefined'&&Date.now()<+startOf(ILLUM)+DAY,ilTxt=lvTxt.concat(ilOn?[`六日町・六日町商店街：イルミネーション点灯（${md(ILLUM)}）`]:[]).concat(typeof ROADWORKS==='undefined'?[]:ROADWORKS.filter(r=>r.kind!=='arch'&&Date.now()<+startOf(r)+DAY).map(r=>`${AREAS.find(a=>a.id===r.area).name}・${r.name}：工事中（${md(r)}${r.word}）`));
  $('#nowN').textContent=events.filter(alive).length+ilTxt.length-lvTxt.length; // レベルアップのお知らせは件数に数えない
@@ -731,8 +743,8 @@ function openBoard(keep,tab){if(tab)boardTab=tab;openId='hiroba';$('#panel').cla
  const t2=$('#bText');if(t2&&draft){t2.value=draft;t2.dispatchEvent(new Event('input',{bubbles:true}));if(foc)t2.focus()}}
 const BMAX=140,blen=t=>[...String(t||'').trim()].length;
 // 入場券のない古いIDの人（掲示板ができる前にIDを作った人）は、入り直すと使えるようになる
-function boardErr(err,fallback){const m=err?.message||fallback;if(!/^掲示板を使うには/.test(m)){toast(m);return}
- if(confirm('掲示板を使うには、もう一度IDとあいことばで入り直してください。\nいま「この機械からぬける」をして、入り直しますか？（ID：'+(window.machiAcct?.current()||'')+'）'))window.machiAcct?.logout()}
+function boardErr(err,fallback){const m=err?.message||fallback,k=/^(掲示板|クラブ|チャット)を使うには/.exec(m);if(!k){toast(m);return}
+ if(confirm(k[1]+'を使うには、もう一度IDとあいことばで入り直してください。\nいま「この機械からぬける」をして、入り直しますか？（ID：'+(window.machiAcct?.current()||'')+'）'))window.machiAcct?.logout()}
 function meyasuHTML(){if(!window.machiBoard||trial)return '<p class="empty">目安箱は、共有モード（招待された人が開いたとき）で見られます。</p>';
  const form=needId()?'<p class="m">「南魚沼がこうなってほしい」を書いたり「わかる」を押したりするには、IDを作るか、IDで入ってね。</p><button class="join" data-bid>IDを作る・入る</button>'
   :`<form class="bform" id="bForm"><label for="bText"><b>南魚沼がこうなってほしい、を書こう</b></label><textarea id="bText" maxlength="400" placeholder="例：駅前に夜まで勉強できる場所がほしい（個人名・悪口は書かない）"></textarea><div class="row"><span class="m" id="bLeft">あと${BMAX}字</span><button class="join">書く</button></div><p class="note" style="margin:4px 0 0">個人名・悪口は書かないでね。書いた声はみんなに見えます（名前つき・1日3件まで）。</p></form>`;
@@ -774,7 +786,7 @@ function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calK
 $('#pb').addEventListener('click',e=>{const b=e.target.closest('[data-gm]');if(!b)return;const i=calKeys.indexOf(gMonth)+ +b.dataset.gm;if(i<0||i>=calKeys.length)return;gMonth=calKeys[i];openPlace(PLACES.find(q=>q.id==='goro'),true)});
 function openAll(){openId='_all';$('#panel').classList.add('open');$('#pTitle').textContent='いま動いていること';$('#pSub').textContent=`${events.length}件の旗が立っています`;
  $('#pb').innerHTML=AREAS.map(a=>`<h3>${a.name}エリア</h3>`+PLACES.filter(p=>p.area===a.id).map(p=>{const n=events.filter(e=>e.place===p.id);return `<button class="place-row" data-go="${p.id}"><b>${esc(p.name)}</b><span>${n.length?esc(n[0].title)+(n.length>1?` ほか${n.length-1}件`:''):'—'}</span></button>`}).join('')+PLOTS.filter(pl=>pl.area===a.id&&plotEv(pl)).map(plotRow).join('')+`<p class="m">空き地 ${PLOTS.filter(pl=>pl.area===a.id&&!plotEv(pl)&&!clubAt(pl)).length}か所</p>`).join('')}
-$('#now').onclick=openAll;$('#close').onclick=()=>{openId=null;$('#panel').classList.remove('open')};
+$('#now').onclick=openAll;$('#close').onclick=()=>{openId=null;chatOff();$('#panel').classList.remove('open')};
 $('#pb').addEventListener('click',async e=>{const gp=e.target.closest('[data-goplot]');if(gp){const pl=PLOTS.find(q=>q.id===gp.dataset.goplot);openPlot(pl);walk(pl.x+pl.w/2+.2,pl.y+pl.d+.55);const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB();return}
  const go=e.target.closest('[data-go]');if(go){const p=PLACES.find(q=>q.id===go.dataset.go);openPlace(p);if(!isSki(p))walk(p.x+p.w/2+.2,p.y+p.d+.55);const [a,b]=P(p.x+p.w/2,p.y+p.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB();return}
  const j=e.target.closest('[data-j]');if(j&&db&&uid){const id=j.dataset.j;const cur=mine();const next=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id].slice(-30);
@@ -982,7 +994,13 @@ function siteSVG(pl){{const c=clubAt(pl);if(c)return clubSVG(pl,c)}const ev=plot
    `<line x1="${m+62}" y1="${T+1}" x2="${m+62}" y2="${T+40}" stroke="${INK}" stroke-width="1.2"/><rect x="${m+56}" y="${T+40}" width="12" height="8" fill="#9aa0b5" stroke="${INK}" stroke-width="1.2"/>`}
   {const ph=(pl.id.length*.37+(+pl.id.replace(/\D/g,'')||0)*.53)%1.4;s+=worker(x+w-.25,y+d+.15,pr<.25?'dig':'ham',ph)+worker(x+.15,y+d+.3,'carry',ph+.8,1.3)}}
  return `<g class="plot" data-plot="${pl.id}" style="cursor:pointer">${s}</g>`}
-let sitesHtml='',flagsHtml='';function renderSites(){{const h=PLOTS.map(siteSVG).join('');if(h!==sitesHtml){sitesHtml=h;$('#sites').innerHTML=h}}renderIllum();renderRoads();drawLabels();
+// 入っているクラブの建物の右上に未読の数（いちばん上の層に描く。夜の暗さや文字に隠れないように）
+let ubHtml=null;function renderUBadges(){const w=$('#world');if(!w)return;let g=$('#ubadges');if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.id='ubadges';g.style.pointerEvents='none'}if(g!==w.lastElementChild)w.appendChild(g);
+ const h=chatOn()?clubs.map(c=>{const pl=PLOTS.find(p=>p.id===c.plot),un=pl&&inClubRole(myRole(c.id))?unreadOf(c.id):0;if(!un)return '';
+  const {x,y,w:pw,d}=pl,cs=[P(x,y),P(x+pw,y),P(x+pw,y+d),P(x,y+d)],rx=Math.max(...cs.map(q=>q[0])),ty=Math.min(...cs.map(q=>q[1])),lb=uLabel(un),bw=lb.length>2?17:lb.length>1?14:11,cx=rx-24,cy=ty-18;
+  return `<g aria-label="${esc(c.name)}の未読${un}件"><rect x="${(cx-bw).toFixed(1)}" y="${(cy-11).toFixed(1)}" width="${bw*2}" height="22" rx="11" fill="#e11d48" stroke="#fff" stroke-width="2.5"/><text x="${cx.toFixed(1)}" y="${(cy+4.5).toFixed(1)}" font-size="13" font-weight="800" text-anchor="middle" fill="#fff">${lb}</text></g>`}).join(''):'';
+ if(h!==ubHtml){ubHtml=h;g.innerHTML=h}}
+let sitesHtml='',flagsHtml='';function renderSites(){{const h=PLOTS.map(siteSVG).join('');if(h!==sitesHtml){sitesHtml=h;$('#sites').innerHTML=h}}renderUBadges();renderIllum();renderRoads();drawLabels();
  if(openId==='shop'&&$('#iCount')){const lit=Date.now()>=+startOf(ILLUM);$('#iCount').textContent=lit?(isToday(ILLUM)?'今日点灯！':'点灯中'):'点灯まで あと '+left(ILLUM);$('#iBar').style.width=(lit?100:prog(ILLUM)*100).toFixed(1)+'%'}
  {const p=PLACES.find(q=>q.id===openId);if(p&&isSki(p)&&$('#sCount')){const st=skiState(p);$('#sCount').textContent=st==='pre'?'オープンまで あと '+fmtLeft(skiAt(p)-Date.now()):st==='today'?'今日オープン！':'営業中';$('#sBar').style.width=(st==='pre'?skiProg(p)*100:100).toFixed(1)+'%'}}
  if(openId?.startsWith('club:'))for(const el of document.querySelectorAll('#pb [data-cd]')){const e=events.find(q=>q.id===el.dataset.cd);if(e?.plot)el.textContent=isToday(e)?'今日開催！':`${md(e)} ${e.time||''}　あと${left(e)}`}
@@ -1019,41 +1037,41 @@ function clubCreateHTML(pl){if(!live||!canWrite)return '';
  <select id="cJ" aria-label="入り方">${Object.entries(JOINS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
  <input id="cA" maxlength="40" placeholder="どんなクラブ？（40字まで）" aria-label="クラブの紹介">
  <button>クラブを作る</button></form>`}
-async function createClub(){const pl=PLOTS.find(p=>'plot:'+p.id===openId);if(!pl||!db||!uid)return;
+async function createClub(){const pl=PLOTS.find(p=>'plot:'+p.id===openId);if(!pl||!window.machiClub||!uid)return;
  if(clubAt(pl)||plotEv(pl)){toast('ほかの人が先に使いました');return}if(myClubs().length>=MY_MAX){toast(`入れるクラブは${MY_MAX}つまでです`);return}
  const name=$('#cN').value.trim().slice(0,12),mark=[...$('#cM').value.trim()][0]||'',join=$('#cJ').value,about=$('#cA').value.trim().slice(0,40);
  if(!name||!mark||!JOINS[join])return;const nick=(prof?.nick||'ゲスト').slice(0,10);
- try{const r=await db.collection('clubs').add({name,mark,col:cpick,join,about,plot:pl.id,leader:uid,nick,code:newCode(),at:Date.now()});
-  await db.doc('members/'+memId(r.id,uid)).set({club:r.id,uid,nick,col:prof?.col||pick,role:'leader',at:Date.now()});
-  toast('クラブができました！');openClub({id:r.id})}catch(err){toast('クラブを作れませんでした')}}
-async function joinByCode(){const c=clubOf(openId.slice(5));const v=$('#cCode').value.trim().toUpperCase();if(!c)return;
- if(v!==c.code){toast('招待コードがちがいます');return}await setMember(c,'member')}
-async function setMember(c,role){if(!db||!uid)return;if(myClubs().length>=MY_MAX&&!myRole(c.id)){toast(`入れるクラブは${MY_MAX}つまでです`);return}
- if(role!=='pending'&&clubMembers(c.id).length>=capOf(c.id)){toast(`このクラブは満員です（${capOf(c.id)}人）`);return}
- try{await db.doc('members/'+memId(c.id,uid)).set({club:c.id,uid,nick:(prof?.nick||'ゲスト').slice(0,10),col:prof?.col||pick,role,at:Date.now()});toast(role==='pending'?'参加を申請しました':'クラブに入りました！')}catch(err){toast('保存できませんでした')}}
+ try{const id=await window.machiClub.make(pl.id,{name,mark,col:cpick,join,about});
+  toast('クラブができました！');openClub({id})}catch(err){boardErr(err,'クラブを作れませんでした')}}
+// 招待コードは部屋の側で確かめる（コードは代表・副代表にだけ届く）
+async function joinByCode(){const c=clubOf(openId.slice(5));const v=$('#cCode').value.trim().toUpperCase();if(!c||!v)return;await setMember(c,v)}
+async function setMember(c,code){if(!window.machiClub||!uid)return;if(myClubs().length>=MY_MAX&&!myRole(c.id)){toast(`入れるクラブは${MY_MAX}つまでです`);return}
+ try{const role=await window.machiClub.join(c.id,code);toast(role==='pending'?'参加を申請しました':'クラブに入りました！')}catch(err){boardErr(err,'保存できませんでした')}}
+const clubCodes=new Map(); // 代表・副代表に届いた招待コード
 const isFixed=id=>FIXED_CLUBS.some(f=>f.id===id); // マップに組み込みのクラブ（代表は運営が管理用ページで決める）
-async function clubAct(act,cid,u){const c=clubOf(cid);if(!c||!db)return;const me_=myRole(cid),boss=me_==='leader',mgr=boss||me_==='sub';
- const ref=x=>db.doc('members/'+memId(cid,x));
+// 入る・抜ける・承認などは、部屋の側で決まりを確かめる（machiClub）
+async function clubAct(act,cid,u){const c=clubOf(cid);if(!c||!window.machiClub)return;const me_=myRole(cid),boss=me_==='leader',mgr=boss||me_==='sub';
  try{
-  if(act==='join')return setMember(c,c.join==='open'?'member':'pending');
-  if(act==='leave'&&isFixed(cid)){await ref(uid).delete();toast(me_==='pending'?'申請を取り消しました':'クラブを抜けました');return}
-  if(act==='leave'){if(boss&&clubMembers(cid).length>1){toast('先にだれかに代表を渡してください');return}
-   if(boss){if(!confirm(`「${c.name}」をたたみます。拠点の建物もなくなります。よろしいですか？`))return;
-    for(const m of members.filter(m=>m.club===cid))await ref(m.uid).delete();await db.doc('clubs/'+cid).delete();toast('クラブをたたみました');openId=null;$('#panel').classList.remove('open');return}
-   await ref(uid).delete();toast(me_==='pending'?'申請を取り消しました':'クラブを抜けました');return}
+  if(act==='join')return setMember(c);
+  if(act==='leave'){
+   if(boss&&!isFixed(cid)){if(clubMembers(cid).length>1){toast('先にだれかに代表を渡してください');return}
+    if(!confirm(`「${c.name}」をたたみます。拠点の建物とチャットもなくなります。よろしいですか？`))return}
+   const folded=await window.machiClub.leave(cid);
+   if(folded){toast('クラブをたたみました');chatOff();openId=null;$('#panel').classList.remove('open');return}
+   toast(me_==='pending'?'申請を取り消しました':'クラブを抜けました');return}
   if(!mgr)return;
-  if(act==='ok')await ref(u).update({role:'member'});
-  if(act==='no'||act==='kick'){if(u===c.leader)return;if(act==='kick'&&!confirm('このメンバーをクラブから外しますか？'))return;await ref(u).delete()}
-  if(!boss)return;
-  if(act==='sub')await ref(u).update({role:'sub'});
-  if(act==='mem')await ref(u).update({role:'member'});
-  if(act==='boss'&&!isFixed(cid)){const m=members.find(m=>m.club===cid&&m.uid===u);if(!m||!confirm(`代表を「${m.nick}」さんに渡しますか？`))return;
-   await ref(u).update({role:'leader'});await ref(uid).update({role:'sub'});await db.doc('clubs/'+cid).update({leader:u,nick:m.nick})}
- }catch(err){toast('保存できませんでした')}}
+  if(act==='kick'&&!confirm('このメンバーをクラブから外しますか？'))return;
+  if(act==='boss'){const m=members.find(m=>m.club===cid&&m.uid===u);if(!m||!confirm(`代表を「${m.nick}」さんに渡しますか？`))return}
+  await window.machiClub.act(cid,act,u);
+ }catch(err){boardErr(err,'保存できませんでした')}}
 function clubEvRow(e){const pl=e.plot&&PLOTS.find(p=>p.id===e.plot);const t=pl?(isToday(e)?'今日開催！':`${md(e)} ${e.time||''}　あと${left(e)}`):(e.when||'');
  return `<button class="place-row" ${pl?`data-goplot="${pl.id}"`:`data-go="${esc(e.place)}"`}><b>${esc(e.title)}</b><span data-cd="${esc(e.id)}">${esc(t)}</span></button>`}
-function openClub(c,keep){c=c&&clubOf(c.id);if(!c)return;openId='club:'+c.id;$('#panel').classList.add('open');
+function openClub(c,keep,toBottom){c=c&&clubOf(c.id);if(!c)return;
+ if(openId!=='club:'+c.id){clubTab='info';chatOff()} // 別のクラブを開いたら、最初は「クラブ」のタブ
+ openId='club:'+c.id;$('#panel').classList.add('open');
  const pl=PLOTS.find(p=>p.id===c.plot),an=pl?AREAS.find(a=>a.id===pl.area).name:'',ms=members.filter(m=>m.club===c.id),n=clubMembers(c.id).length,r=myRole(c.id),boss=r==='leader',mgr=boss||r==='sub';
+ const canChat=chatOn()&&inClubRole(r);if(!canChat&&clubTab==='chat'){clubTab='info';chatOff()}
+ const tabs=canChat?`<div class="btabs" role="tablist">${[['info','クラブ'],['chat','チャット']].map(([k,l])=>`<button role="tab" class="sbtn${clubTab===k?' on':''}" aria-selected="${clubTab===k}" data-ctab="${k}" data-cid="${esc(c.id)}">${l}${k==='chat'?ubadge(unreadOf(c.id)):''}</button>`).join('')}</div>`:'';
  $('#pTitle').innerHTML=`<span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span> ${esc(c.name)}`;
  $('#pSub').textContent=`${an}エリアのクラブ｜代表：${isFixed(c.id)?(ms.find(m=>m.role==='leader')?.nick||c.nick):c.nick}｜${n} / ${capOf(c.id)}人｜${JOINS[c.join]}`;
  const evs=events.filter(e=>e.club===c.id&&alive(e)),order=ms.slice().sort((a,b)=>['leader','sub','member','pending'].indexOf(a.role)-['leader','sub','member','pending'].indexOf(b.role)||a.at-b.at);
@@ -1061,7 +1079,7 @@ function openClub(c,keep){c=c&&clubOf(c.id);if(!c)return;openId='club:'+c.id;$('
  if(!live)act='<p class="empty">共有モード（招待された人が開いたとき）でクラブに入れます。</p>';
  else if(!r){act=n>=capOf(c.id)?`<p class="empty">満員です（${capOf(c.id)}人）</p>`:c.join==='invite'?`<form id="fCode"><input id="cCode" maxlength="6" required placeholder="招待コード（6文字）" aria-label="招待コード"><button>招待コードで入る</button></form>`:`<button class="join" data-ca="join" data-cid="${esc(c.id)}">${c.join==='open'?'クラブに入る':'参加を申請する'}</button>`}
  else if(r==='pending')act=`<p class="m">参加を申請中です。代表の承認を待っています。</p><button class="del" data-ca="leave" data-cid="${esc(c.id)}">申請を取り消す</button>`;
- else act=`<p class="m" style="margin:0">あなたは「${ROLES[r]}」です。</p>`+(mgr&&c.join==='invite'?`<p class="note">招待コード：<b style="font-size:16px;letter-spacing:.1em">${esc(c.code)}</b>（入ってほしい人に伝えてね）</p>`:'')+`<button class="del" data-ca="leave" data-cid="${esc(c.id)}">${boss&&n<=1&&!isFixed(c.id)?'クラブをたたむ':'クラブを抜ける'}</button>`;
+ else act=`<p class="m" style="margin:0">あなたは「${ROLES[r]}」です。</p>`+(mgr&&c.join==='invite'?`<p class="note">招待コード：<b id="cCodeShow" style="font-size:16px;letter-spacing:.1em">${esc(clubCodes.get(c.id)||'…')}</b>（入ってほしい人に伝えてね）</p>`:'')+`<button class="del" data-ca="leave" data-cid="${esc(c.id)}">${boss&&n<=1&&!isFixed(c.id)?'クラブをたたむ':'クラブを抜ける'}</button>`;
  const memRow=m=>{let a='';if(mgr&&m.uid!==uid){if(m.role==='pending')a=`<button class="sbtn pri" data-ca="ok" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">承認</button><button class="sbtn" data-ca="no" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">断る</button>`;
    else if(m.role!=='leader'){if(boss)a+=m.role==='sub'?`<button class="sbtn" data-ca="mem" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">メンバーに戻す</button>`:`<button class="sbtn" data-ca="sub" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">副代表にする</button>`;
     if(boss&&!isFixed(c.id))a+=`<button class="sbtn" data-ca="boss" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">代表を渡す</button>`;a+=`<button class="sbtn warn" data-ca="kick" data-cid="${esc(c.id)}" data-u="${esc(m.uid)}">外す</button>`}}
@@ -1070,7 +1088,9 @@ function openClub(c,keep){c=c&&clubOf(c.id);if(!c)return;openId='club:'+c.id;$('
  const wk=c.weekly?(()=>{const w=c.weekly,m=nextMeet(w),inC=['leader','sub','member'].includes(r);
   const when=m?(m.live?'<b style="color:var(--pink)">いま開催中！</b>':m.today?`今日 ${w.start}〜（あと${meetLeft(+m.s-nowMs())}）`:`次回：${m.label} ${w.start}〜`)+(m.no?`　第${m.no}回`:''):'';
   return `<div class="wk"><b>毎週${WD[w.dow]}曜 ${w.start}〜${w.end}（Zoom）</b><div class="m" style="margin:2px 0 8px">${when}</div>${inC?zoomBtn(w):'<p class="m" style="margin:0">クラブに入ると、開催日にマップの上にお知らせとZoomボタンが出ます。</p>'}</div>`})():'';
- $('#pb').innerHTML=`${c.about?`<p style="margin:0 0 8px">${esc(c.about)}</p>`:''}${act}${wk}
+ if(canChat&&clubTab==='chat'){chatRender(c,r,tabs,toBottom);return}
+ if(mgr&&c.join==='invite'&&!clubCodes.has(c.id)&&window.machiClub)window.machiClub.code(c.id).then(v=>{clubCodes.set(c.id,v);const el=$('#cCodeShow');if(el&&openId==='club:'+c.id)el.textContent=v}).catch(()=>{});
+ $('#pb').innerHTML=`${tabs}${c.about?`<p style="margin:0 0 8px">${esc(c.about)}</p>`:''}${act}${wk}
  <h3>これからの予定</h3>${evs.length?evs.map(clubEvRow).join(''):'<p class="empty">まだ予定はありません。</p>'}
  ${mgr?'<p class="note">空き地をタップすると、このクラブの予定として開拓できます（工事中になって、当日に完成します）。</p>':''}
  <h3>メンバー（${n}人${mgr&&pend?`・申請 ${pend}件`:''}）</h3>${order.filter(m=>mgr||m.role!=='pending').map(memRow).join('')}`}
@@ -1078,8 +1098,65 @@ function openClubs(){openId='_clubs';$('#panel').classList.add('open');$('#pTitl
  const mine=new Set(myClubs().map(c=>c.id));
  $('#pb').innerHTML=`<p class="m" style="margin:0 0 10px">クラブを作るには、マップの空き地（オレンジの旗）をタップしてね。代表・副代表は、クラブの予定を登録できます。</p>`+
   AREAS.map(a=>{const cs=clubs.filter(c=>PLOTS.find(p=>p.id===c.plot)?.area===a.id).sort((x,y)=>mine.has(y.id)-mine.has(x.id));
-   return `<h3>${a.name}エリア</h3>`+(cs.length?cs.map(c=>`<button class="club-row${mine.has(c.id)?' mine':''}" data-club="${esc(c.id)}"><span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span><span style="flex:1"><b style="color:var(--ink)">${esc(c.name)}${mine.has(c.id)?`（${ROLES[myRole(c.id)]}）`:''}</b><span>${clubMembers(c.id).length}人｜${JOINS[c.join]}${events.some(e=>e.club===c.id&&alive(e))?'｜予定あり':''}</span></span></button>`).join(''):'<p class="empty">まだクラブはありません。</p>')}).join('')}
+   return `<h3>${a.name}エリア</h3>`+(cs.length?cs.map(c=>`<button class="club-row${mine.has(c.id)?' mine':''}" data-club="${esc(c.id)}">${ubadge(unreadOf(c.id))}<span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span><span style="flex:1"><b style="color:var(--ink)">${esc(c.name)}${mine.has(c.id)?`（${ROLES[myRole(c.id)]}）`:''}</b><span>${clubMembers(c.id).length}人｜${JOINS[c.join]}${events.some(e=>e.club===c.id&&alive(e))?'｜予定あり':''}</span></span></button>`).join(''):'<p class="empty">まだクラブはありません。</p>')}).join('')}
 $('#clubsBtn').onclick=openClubs;
+/* ---------- クラブのチャット（メンバーだけ。設計メモ：社長室_2026-12-06_まちマップ_クラブチャット_設計メモ.md） ---------- */
+const CMAX=300,clen=t=>[...String(t||'').trim()].length;
+let clubTab='info',chat={club:null,msgs:[],more:false,muted:false,loading:false,err:''};
+const inClubRole=r=>['leader','sub','member'].includes(r);
+const unreadOf=id=>Math.max(0,+(window.machiChat?.unread?.counts?.[id])||0);
+const uLabel=n=>n<=0?'':n>99?'99+':String(n);
+const ubadge=n=>n>0?`<span class="ubadge" aria-label="未読${n}件">${uLabel(n)}</span>`:'';
+function chatOn(){return !trial&&live&&!!window.machiChat}
+function chatOff(){if(window.machiChat?.current())window.machiChat.close();chat.club=null}
+function clubsBadge(){const b=$('#clubsBtn');if(!b)return;const t=chatOn()?Object.values(window.machiChat.unread?.counts||{}).reduce((a,n)=>a+(+n||0),0):0;b.innerHTML='クラブ'+ubadge(t)}
+async function chatLoad(cid){if(!chatOn())return;chat={club:cid,msgs:[],more:false,muted:false,loading:true,err:''};
+ if(openId==='club:'+cid&&clubTab==='chat')openClub({id:cid},true);
+ try{const m=await window.machiChat.open(cid);if(chat.club!==cid){window.machiChat.close();return}chat={...chat,msgs:m.msgs||[],more:!!m.more,muted:!!m.muted,loading:false}}
+ catch(err){if(chat.club!==cid)return;chat.loading=false;chat.err=err?.message||'開けませんでした';if(/^チャットを使うには/.test(chat.err))boardErr(err)}
+ if(openId==='club:'+cid&&clubTab==='chat')openClub({id:cid},true,true)}
+const chatTime=at=>{const d=new Date(at),n=new Date(),hm=`${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;return d.toDateString()===n.toDateString()?hm:`${d.getMonth()+1}/${d.getDate()} ${hm}`};
+function chatRow(x,mgr){return `<div class="cmsg${x.mine?' mine':''}"><div class="who"><span class="dot" style="background:${okCol(x.col)}"></span><b>${esc(x.nick)}</b><span class="m">${chatTime(x.at)}</span></div><p>${esc(x.text)}</p>`+
+ `<div class="acts">${x.mine||mgr?`<button class="del" data-cdel="${esc(x.id)}">消す</button>`:''}${x.mine?'':`<button class="del" data-crep="${esc(x.id)}">報告</button>`}</div></div>`}
+function chatRender(c,r,tabs,toBottom){const mgr=r==='leader'||r==='sub',L=$('#cList'),atBottom=!L||L.scrollHeight-L.scrollTop-L.clientHeight<40,prevTop=L?.scrollTop||0;
+ const ta=$('#cText'),draft=ta?ta.value:'',foc=!!ta&&document.activeElement===ta; // 書きかけは作り直しても残す
+ let seen=false;try{seen=localStorage.getItem('machi-chat-note')==='1'}catch{}
+ const note=seen?'':`<div class="cnote"><b>このチャットについて</b><ul><li>このクラブのメンバーだけが読めます</li><li>ただし LINE のような「運営も読めない暗号化」ではありません。中身はまちマップのサーバーに保存されます</li><li>住所・電話番号・あいことばなど、大事な個人情報は書かないでね</li><li>困った書き込みは「報告」から知らせてね。報告されたものは運営が確認します</li></ul><button class="sbtn pri" data-chatnote>わかった</button></div>`;
+ const body=chat.loading?'<p class="empty">読み込んでいます…</p>':chat.err?`<p class="empty">${esc(chat.err)}</p>`:
+  `<div class="clist" id="cList">${chat.more?'<button class="sbtn" data-cmore style="width:100%;margin-bottom:6px">もっと前を見る</button>':''}${chat.msgs.length?chat.msgs.map(x=>chatRow(x,mgr)).join(''):'<p class="empty">まだ書き込みはありません。最初のひとことを書いてみよう。</p>'}</div>
+  <form class="bform" id="cForm"><textarea id="cText" maxlength="1000" placeholder="メッセージ（このクラブのメンバーだけが読めます）" aria-label="メッセージ"></textarea><div class="row"><span class="m" id="cLeft">あと${CMAX}字</span><button class="join">送る</button></div></form>
+  <label class="cmute"><input type="checkbox" id="cMute" data-cid="${esc(c.id)}" ${chat.muted?'':'checked'}><span>新しい書き込みを通知で知らせる（このクラブ・1時間に1回まで）</span></label>`;
+ $('#pb').innerHTML=tabs+note+body;
+ const t2=$('#cText');if(t2&&draft){t2.value=draft;t2.dispatchEvent(new Event('input',{bubbles:true}));if(foc)t2.focus()}
+ const L2=$('#cList');if(L2)L2.scrollTop=(toBottom||atBottom)?L2.scrollHeight:prevTop}
+window.machiChat?.on(m=>{
+ if(m.t==='unread'){clubsBadge();renderFlags();return}
+ if(m.club!==chat.club)return;
+ const viewing=openId==='club:'+chat.club&&clubTab==='chat';
+ if(m.t==='chat-msg'){if(!viewing){chatOff();return}if(!chat.msgs.some(x=>x.id===m.msg.id))chat.msgs.push(m.msg);openClub({id:chat.club},true,!!m.msg.mine)}
+ else if(m.t==='chat-del'){chat.msgs=chat.msgs.filter(x=>x.id!==m.id);if(viewing)openClub({id:chat.club},true)}
+ else if(m.t==='chat-reload'){if(viewing)chatLoad(chat.club)}
+ else if(m.t==='chat-gone'){const cid=chat.club;chat.club=null;clubTab='info';toast('クラブから外れたので、チャットを閉じました');if(openId==='club:'+cid)openClub({id:cid},true)}});
+// 画面を離れたら「開いている」をやめる（読んでいないのに既読にならないように・通知が届くように）。戻ったら開き直す
+document.addEventListener('visibilitychange',()=>{if(!chatOn())return;
+ if(document.visibilityState==='hidden'){if(window.machiChat.current())window.machiChat.close()}
+ else if(chat.club&&openId==='club:'+chat.club&&clubTab==='chat')chatLoad(chat.club)});
+$('#pb').addEventListener('input',e=>{if(e.target.id!=='cText')return;const n=CMAX-clen(e.target.value),el=$('#cLeft');if(el){el.textContent=n>=0?`あと${n}字`:`${-n}字多いです`;el.style.color=n<0?'#e11d48':''}});
+$('#pb').addEventListener('keydown',e=>{if(e.target.id==='cText'&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('#cForm')?.requestSubmit()}});
+$('#pb').addEventListener('submit',async e=>{if(e.target.id!=='cForm')return;e.preventDefault();const ta=$('#cText'),t=ta.value.trim(),btn=e.target.querySelector('button'),cid=chat.club;
+ if(!t||!cid){toast('書く内容がありません');return}if(clen(t)>CMAX){toast(`${CMAX}字までです`);return}
+ btn.disabled=true;try{await window.machiChat.send(cid,t);ta.value='';const el=$('#cLeft');if(el)el.textContent=`あと${CMAX}字`}catch(err){boardErr(err,'送れませんでした')}finally{btn.disabled=false}});
+$('#pb').addEventListener('change',async e=>{if(e.target.id!=='cMute')return;const cid=e.target.dataset.cid,on=!e.target.checked;
+ try{await window.machiChat.mute(cid,on);chat.muted=on;toast(on?'このクラブの通知を切りました':'このクラブの通知を受け取ります')}catch(err){e.target.checked=!e.target.checked;boardErr(err,'変えられませんでした')}});
+$('#pb').addEventListener('click',async e=>{const tb=e.target.closest('[data-ctab]');
+ if(tb){clubTab=tb.dataset.ctab;const cid=tb.dataset.cid;if(clubTab==='chat')chatLoad(cid);else{chatOff();openClub({id:cid},true)}return}
+ if(e.target.closest('[data-chatnote]')){try{localStorage.setItem('machi-chat-note','1')}catch{}if(chat.club)openClub({id:chat.club},true);return}
+ const cid=chat.club;if(!cid)return;
+ if(e.target.closest('[data-cmore]')){const first=chat.msgs[0];if(!first)return;try{const m=await window.machiChat.more(cid,first.n);if(chat.club!==cid)return;
+   const L=$('#cList'),h=L?.scrollHeight||0;chat.msgs=(m.msgs||[]).filter(x=>!chat.msgs.some(y=>y.id===x.id)).concat(chat.msgs);chat.more=!!m.more;openClub({id:cid},true);const L2=$('#cList');if(L2)L2.scrollTop=L2.scrollHeight-h}catch(err){boardErr(err,'読み込めませんでした')}return}
+ const dl=e.target.closest('[data-cdel]');if(dl){if(!confirm('この書き込みを消しますか？'))return;try{await window.machiChat.del(cid,dl.dataset.cdel);toast('消しました')}catch(err){boardErr(err,'消せませんでした')}return}
+ const rp=e.target.closest('[data-crep]');if(rp){if(!confirm('この書き込みを運営に報告しますか？\n（悪口・個人情報などが書かれているとき）'))return;try{await window.machiChat.report(cid,rp.dataset.crep);toast('報告しました')}catch(err){boardErr(err,'報告できませんでした')}return}});
+
 $('#pb').addEventListener('click',e=>{const cc=e.target.closest('[data-cc]');if(cc){cpick=cc.dataset.cc;[...$('#cCols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.cc===cpick));return}
  const cl=e.target.closest('[data-club]');if(cl){const c=clubOf(cl.dataset.club);openClub(c);const pl=c&&PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}return}
  const ca=e.target.closest('[data-ca]');if(ca)clubAct(ca.dataset.ca,ca.dataset.cid,ca.dataset.u)});
@@ -1322,7 +1399,7 @@ function follow(){const [cx,cy]=P(me.x,me.y);let ch=false;
  if(cy<T){vb.y-=T-cy;ch=true}else if(cy>B){vb.y+=cy-B;ch=true}
  if(ch)setVB()}
 // 十字キー・Ａボタンは外した（2026-12-05 社長指示）。Escで場所の画面を閉じる
-addEventListener('keydown',e=>{if(e.key==='Escape'){openId=null;$('#panel').classList.remove('open')}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){openId=null;chatOff();$('#panel').classList.remove('open')}});
 
 /* ---------- 到着シーン：新幹線でトンネルを抜けて浦佐へ ---------- */
 function scapeSVG(k){let h=`<svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bccadd"/><stop offset="1" stop-color="#f1f4f8"/></linearGradient></defs><rect width="800" height="400" fill="url(#sky${k})"/>`;

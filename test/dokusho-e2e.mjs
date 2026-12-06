@@ -24,7 +24,7 @@ try {
   await admin({ op: 'push-pause', paused: false });
   await Promise.all([A.open, B.open]);
   const mid = 'c-dokusho_' + A.uid;
-  check((await A.req({ t: 'set', col: 'members', id: mid, v: { club: 'c-dokusho', uid: A.uid, nick: 'テストA', col: '#3b82f6', role: 'member', at: Date.now() } })).t === 'ok', 'A が読書会に入る');
+  check((await A.req({ t: 'club-join', club: 'c-dokusho' })).t === 'ok', 'A が読書会に入る');
   made.members.push(mid);
   check((await A.req({ t: 'push-sub', sub: fakeSub('a') })).t === 'ok', 'A が通知を申し込む');
   check((await B.req({ t: 'push-sub', sub: fakeSub('b') })).t === 'ok', 'B（読書会に入っていない）が通知を申し込む');
