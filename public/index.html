@@ -144,6 +144,17 @@ body.tut:has(#panel.open) #tutCard{display:none}
 #paYes{border:2.5px solid var(--ink);border-radius:999px;background:#ff8a3d;color:#fff;font-weight:800;padding:0 22px;min-height:48px;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
 #paNo{display:block;margin:10px auto 0;border:0;background:none;color:var(--sub);font-size:14px;text-decoration:underline;cursor:pointer;min-height:36px}
 #paErr{color:#e11d48;font-size:13px;margin:8px 0 0!important}
+/* ホーム画面に追加の案内（携帯のブラウザで開いたとき、開くたびに出す。2026-12-06 社長） */
+#a2hs{position:fixed;inset:0;z-index:30;background:#1f2340aa;display:none;overflow:auto}
+#a2hs.open{display:block}
+#a2Card{margin:36px auto 24px;width:min(380px,calc(100% - 24px));background:var(--paper);border:2.5px solid var(--ink);border-radius:20px;box-shadow:0 4px 0 var(--ink);padding:18px 18px 10px;text-align:center}
+#a2Card h2{margin:0 0 6px;font-size:19px;font-weight:800}#a2Card p{margin:0 0 10px;color:var(--sub);font-size:14px}
+#a2Card ol{text-align:left;margin:0 0 12px;padding-left:22px;font-size:15px;line-height:1.75}#a2Card small{color:var(--sub);font-size:12.5px}
+#a2Card .ico{display:inline-block;border:2px solid var(--ink);border-radius:6px;padding:0 5px;font-weight:800;background:#fff;line-height:1.35}
+#a2Go{border:2.5px solid var(--ink);border-radius:999px;background:#2ec27e;color:#fff;font-weight:800;padding:0 22px;min-height:48px;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--ink);margin-bottom:10px}
+#a2Copy,#homeBox button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
+#a2No{display:block;margin:10px auto 0;border:0;background:none;color:var(--sub);font-size:14px;text-decoration:underline;cursor:pointer;min-height:40px}
+#homeBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}#homeBox p{margin:0 0 8px;color:var(--sub)}
 body.tut #pb .join{animation:tutPulse 1s ease-in-out infinite}
 @keyframes tutPulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px #8b5cf655}}
 #yay{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#ffc93c;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 28px;text-align:center;font-weight:800;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
@@ -263,6 +274,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 </div>
 
 <div id="pushAsk" role="dialog" aria-modal="true" aria-labelledby="paT"><div id="paCard"><h2 id="paT">🔔 通知を受け取りますか？</h2><p>街に新しい予定やイベントが立ったら、マップを閉じていても通知でお知らせします。</p><button type="button" id="paYes">通知を受け取る</button><p id="paErr" role="alert"></p><button type="button" id="paNo">あとで</button></div></div>
+<div id="a2hs" role="dialog" aria-modal="true" aria-labelledby="a2T"><div id="a2Card"></div></div>
 <div id="tut" role="dialog" aria-modal="true" aria-labelledby="tutT"><div id="tutCard"><h2 id="tutT"></h2><p>まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。</p><button type="button" id="tutGo">📖 読書会を見る</button></div></div>
 <div id="lvFx" aria-hidden="true"></div>
 <div id="yay" role="status" aria-live="polite"><i>LEVEL UP!</i><b></b><span></span></div>
@@ -282,6 +294,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
   <button type="button" id="replay">到着シーンをもう一度見る</button>
   <section id="lvBox" aria-labelledby="lvT" hidden></section>
   <section id="acct" aria-labelledby="acT" hidden></section>
+  <section id="homeBox" aria-labelledby="hoT" hidden></section>
   <section id="pushBox" aria-labelledby="puT" hidden></section>
  </div>
 </div>
@@ -718,7 +731,7 @@ function toast(t){const el=document.createElement('div');el.className='toast pil
 
 /* ---------- 自分の設定 ---------- */
 let pick=prof?.col||COLS[Math.floor(Math.random()*COLS.length)];
-function setupOpen(){acMode=needId()?'make':null;renderLv();renderAcct();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
+function setupOpen(){acMode=needId()?'make':null;renderLv();renderAcct();renderHome();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
 $('#cols').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;pick=b.dataset.c;[...$('#cols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===pick))});
 /* IDは必須（2026-12-06 社長）。Cloudflare版でIDがない機械は、IDを作るか入るまで街に入れない。お試しモードは今まで通り */
 const needId=()=>!!window.machiAcct&&!trial&&!window.machiAcct.current();
@@ -784,7 +797,7 @@ window.machiLvup?.on(ev=>{renderFlags();if(ev.t!=='lvup'||trial)return;
 window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();checkTut()});
 /* 読書会チュートリアル：一度も読書会に入ったことがない人は、入るまで先に進めない（飛ばせない。2026-12-06 社長） */
 const TUT_CLUB='c-dokusho';
-function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')&&clubMembers(TUT_CLUB).length<capOf(TUT_CLUB)} // 読書会が満員なら止めない（入れないまま閉じ込めないため）
+function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')&&!$('#a2hs').classList.contains('open')&&clubMembers(TUT_CLUB).length<capOf(TUT_CLUB)} // 読書会が満員なら止めない（入れないまま閉じ込めないため）
 function checkTut(){const on=tutNeeded(),el=$('#tut');if(on===el.classList.contains('open'))return;el.classList.toggle('open',on);document.body.classList.toggle('tut',on);
  if(on){$('#tutT').textContent=`ようこそ、${prof?.nick||'ゲスト'}さん（Lv${window.machiPts.last.lv}）`;setTimeout(()=>$('#tutGo').focus(),50)}}
 function goDokusho(){const c=clubOf(TUT_CLUB);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
@@ -796,7 +809,7 @@ setInterval(checkTut,500);
    ・iPhone・iPad はホーム画面から開いたときだけ（Safariで開いているときは、名前の画面の案内を見てもらう） */
 const PA_AGAIN=3*DAY;let paDone=false;
 async function checkPushAsk(){const P=window.machiPush;if(paDone||!P||trial||!window.machiAcct?.current()||inIntro)return;
- if(['#setup','#tut','#panel'].some(q=>$(q)?.classList.contains('open')))return;
+ if(['#setup','#tut','#panel','#a2hs'].some(q=>$(q)?.classList.contains('open')))return;
  paDone=true;if(Date.now()-(+store.get('machi-push-ask')||0)<PA_AGAIN)return;
  let st;try{st=await P.state()}catch(e){return}
  if(st!=='off')return;$('#paErr').textContent='';$('#paYes').disabled=false;$('#pushAsk').classList.add('open');setTimeout(()=>$('#paYes').focus(),50)}
@@ -807,6 +820,44 @@ $('#paYes').onclick=async()=>{const b=$('#paYes');b.disabled=true;$('#paErr').te
 $('#paNo').onclick=()=>{store.set('machi-push-ask',Date.now());paClose()};
 $('#pushAsk').addEventListener('click',e=>{if(e.target.id==='pushAsk')$('#paNo').click()});
 setInterval(checkPushAsk,1000);
+/* ---------- ホーム画面に追加の案内（2026-12-06 社長：強く案内する） ----------
+   ・携帯（iPhone・iPad・Android）のブラウザで開いたとき、開くたびに出す。ホーム画面から開いたとき・パソコン・お試しモードでは出さない
+   ・LINEやInstagramなど、アプリの中のブラウザでは追加できないので、まず「ブラウザで開き直す」を案内する（LINEはボタン1つで開き直せる）
+   ・Android（Chromeなど）は「ホーム画面に追加する」ボタン1つ。ボタンが出せないブラウザはメニューからの手順
+   ・iPhone・iPad は手順の案内（Appleの仕様で、ページのボタンから追加はできない）
+   ・「あとで」で閉じれば、今まで通りブラウザで使える。名前の画面の「📲 ホーム画面に追加」からいつでも見直せる */
+const A2={ua:navigator.userAgent||'',bip:null,done:false};
+A2.android=/Android/i.test(A2.ua);
+A2.ios=!A2.android&&(/iP(hone|ad|od)/.test(A2.ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+A2.line=/\bLine\//i.test(A2.ua);
+A2.inApp=A2.line||/Instagram|FBAN|FBAV|FB_IAB|Twitter|TikTok|BytedanceWebview|musical_ly|KAKAOTALK|YJApp|Messenger/i.test(A2.ua);
+const isHomeApp=()=>navigator.standalone===true||['standalone','fullscreen','minimal-ui'].some(m=>matchMedia(`(display-mode: ${m})`).matches);
+const a2Need=()=>!!window.machiPush&&!trial&&(A2.ios||A2.android)&&!isHomeApp();
+const a2Browser=()=>A2.ios?'Safari':'Chrome';
+function a2Render(){const c=$('#a2Card'),aid=window.machiAcct?.current(),later='<button type="button" id="a2No" data-a2="later">あとで（このままブラウザで使う）</button>';
+ if(A2.done){c.innerHTML=`<h2 id="a2T">✅ ホーム画面に追加しました！</h2><p>これからは、ホーム画面の「まちマップ」から開いてね。新しい予定の通知も受け取れます。</p><button type="button" id="a2Go" data-a2="later">OK</button>`;return}
+ let b='';
+ if(A2.inApp){b=`<p><b>いまはアプリ（LINEなど）の中で開いているので、このままでは追加できません。</b>まず${a2Browser()}で開き直してね。</p>`+
+  (A2.line?`<button type="button" id="a2Go" data-a2="ext">${a2Browser()}で開き直す</button>`:`<ol><li>画面の右上か右下の <span class="ico">…</span> を押す</li><li>「ブラウザで開く」（または「${a2Browser()}で開く」）を押す</li><li>開いた画面に出る案内のとおりに追加する</li></ol>`)+
+  `<p>うまくいかないときは、URLをコピーして${a2Browser()}に貼りつけて開いてね。</p><button type="button" id="a2Copy" data-a2="copy">URLをコピー</button>`}
+ else if(A2.ios){b=`<ol><li>共有ボタン <span class="ico">□↑</span> を押す<br><small>画面の下か上にあります。見つからないときは <span class="ico">…</span> の中</small></li><li>「ホーム画面に追加」を押す<br><small>見えないときは、下にスクロールするか「その他」の中</small></li><li>右上の「追加」を押す</li><li>ホーム画面の「まちマップ」から開く</li></ol>`+
+  `<p>${aid?`ホーム画面から開いたら、ID（<b>${esc(aid)}</b>）とあいことばで「IDで入る」をしてね。ブラウザとは別に入り直しになります。`:'ホーム画面から開いたら、そこで「IDを作る」から始めてね。'}</p>`}
+ else if(A2.bip){b=`<button type="button" id="a2Go" data-a2="install">ホーム画面に追加する</button>`}
+ else{b=`<ol><li>右上の <span class="ico">⋮</span>（メニュー）を押す</li><li>「ホーム画面に追加」または「アプリをインストール」を押す</li><li>ホーム画面の「まちマップ」から開く</li></ol>`}
+ c.innerHTML=`<h2 id="a2T">📲 ホーム画面に追加しよう</h2><p>アプリのようにすぐ開けて、街に新しい予定が立つと通知も届きます。</p>${b}<p><small>もう追加した人は、ホーム画面の「まちマップ」から開いてね。</small></p>${later}`}
+let a2Then=null;
+function a2Open(then){a2Then=then||null;a2Render();$('#a2hs').classList.add('open');setTimeout(()=>$('#a2hs [data-a2]')?.focus(),50)}
+function a2Close(){$('#a2hs').classList.remove('open');const f=a2Then;a2Then=null;f?.()}
+$('#a2hs').addEventListener('click',async e=>{const b=e.target.closest('[data-a2]');if(!b)return;const k=b.dataset.a2,url=location.origin+'/';
+ if(k==='later'){a2Close();return}
+ if(k==='ext'){location.href=url+'?openExternalBrowser=1';return} // LINEの中で開いているとき、ふだんのブラウザで開き直す
+ if(k==='copy'){try{await navigator.clipboard.writeText(url);toast('URLをコピーしました')}catch(x){prompt('このURLをコピーしてね',url)}return}
+ if(k==='install'&&A2.bip){const p=A2.bip;A2.bip=null;b.disabled=true;try{await p.prompt();if((await p.userChoice)?.outcome==='accepted')A2.done=true}catch(x){}a2Render();renderHome()}});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();A2.bip=e;if($('#a2hs').classList.contains('open'))a2Render()}); // Androidで「追加する」ボタンを出せるようになった
+addEventListener('appinstalled',()=>{A2.bip=null;A2.done=true;if($('#a2hs').classList.contains('open'))a2Render();renderHome()});
+function renderHome(){const el=$('#homeBox');if(!a2Need()||A2.done){el.hidden=true;return}el.hidden=false;
+ el.innerHTML='<h3 id="hoT" style="margin:0 0 6px;font-size:16px">📲 ホーム画面に追加</h3><p>ホーム画面に追加すると、アプリのようにすぐ開けて、通知も届きます。</p><button type="button" id="hoGo">追加のしかたを見る</button>'}
+$('#homeBox').addEventListener('click',e=>{if(e.target.id==='hoGo')a2Open()});
 $('#say').addEventListener('submit',e=>{e.preventDefault();const v=$('#sayIn').value.trim();if(!v)return;me.msg=v.slice(0,32);me.mt=Date.now();$('#sayIn').value='';push()});
 
 /* ---------- みんなとつながる（room / db） ---------- */
@@ -1260,7 +1311,8 @@ $('#setup').addEventListener('click',e=>{if(e.target===e.currentTarget)leaveSetu
 addEventListener('keydown',e=>{if(e.key==='Escape')leaveSetup()});
 $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
 
-if(!store.get('machi-intro'))startIntro();else if(!prof||needId())setupOpen();
+const boot=()=>{if(!store.get('machi-intro'))startIntro();else if(!prof||needId())setupOpen()};
+if(a2Need())a2Open(boot);else boot(); // 携帯のブラウザで開いたときは、先にホーム画面に追加の案内
 requestAnimationFrame(loop);
 setTimeout(connect,0);setTimeout(()=>{if(!events.length&&!live&&!db)useSample()},2500);
 }
