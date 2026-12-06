@@ -114,12 +114,13 @@
       ${P.paused ? '<button class="pri" data-act="pushon">通知を再開する</button>' : '<button class="warn" data-act="pushoff">通知を一時停止する</button>'}`;
     const A = data.accounts;
     $('#accN').textContent = A.length + '件';
-    $('#accs').innerHTML = A.length ? `<table><thead><tr><th scope="col">ID</th><th scope="col">名前</th><th scope="col">作った日</th><th scope="col">入っているクラブ</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${A.map((x) => `
+    $('#accs').innerHTML = A.length ? `<table><thead><tr><th scope="col">ID</th><th scope="col">名前</th><th scope="col">作った日</th><th scope="col">入っているクラブ</th><th scope="col">点・Lv</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${A.map((x) => `
       <tr><td><b>${esc(x.aid)}</b>${x.online ? ' <span class="on">● いま街にいる</span>' : ''}</td>
       <td><span class="dot" style="background:${esc(x.col || '#fff')}"></span>${esc(x.nick || '（なし）')}</td>
       <td>${day(x.at)}</td>
       <td>${x.clubs.length ? x.clubs.map((c) => `${esc(c.club)}（${ROLES[c.role] || esc(c.role)}）`).join('<br>') : '—'}</td>
-      <td class="acts"><button data-act="pushtest" data-aid="${esc(x.aid)}">試しに通知</button><button data-act="reset" data-aid="${esc(x.aid)}">あいことばを付け直す</button><button class="warn" data-act="delacct" data-aid="${esc(x.aid)}">IDを消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">まだIDはありません</p>';
+      <td>${+x.pts || 0}点<br>Lv${+x.lv || 1}</td>
+      <td class="acts"><button data-act="ptsadd" data-aid="${esc(x.aid)}">点を足す・引く</button><button data-act="ptslist" data-aid="${esc(x.aid)}">点の内訳</button><button data-act="pushtest" data-aid="${esc(x.aid)}">試しに通知</button><button data-act="reset" data-aid="${esc(x.aid)}">あいことばを付け直す</button><button class="warn" data-act="delacct" data-aid="${esc(x.aid)}">IDを消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">まだIDはありません</p>';
 
     const C = FIXED.concat(data.clubs.filter((c) => !FIXED.some((f) => f.id === c.id)));
     $('#clubN').textContent = C.length + '件';
@@ -182,6 +183,20 @@
         b.disabled = true;
         await admin({ op: 'push-pause', paused: act === 'pushoff' });
         say(act === 'pushoff' ? '通知を一時停止しました' : '通知を再開しました');
+      } else if (act === 'ptsadd') {
+        const n = prompt(`ID「${aid}」に足す点（引くときは -2 のようにマイナス。-100〜100）`); if (n == null) return;
+        const pts = Number(n.trim());
+        if (!Number.isInteger(pts) || pts === 0 || pts < -100 || pts > 100) { say('点は -100〜100 の整数（0以外）です', false); return; }
+        const note = prompt('理由（本人の「もらったポイント」に出ます。40文字まで）\n例：交流会に参加'); if (note == null) return;
+        if (!note.trim()) { say('理由を書いてください', false); return; }
+        b.disabled = true;
+        const r = await admin({ op: 'pts', aid, pts, note: note.trim().slice(0, 40) });
+        say(`ID「${aid}」に ${pts > 0 ? '+' : ''}${pts}点（いま ${r.total}点）`);
+      } else if (act === 'ptslist') {
+        const r = await admin({ op: 'pts-list', aid });
+        const WHY = { id: 'IDを作った', club: 'クラブに入った', want: '行きたい', event: '予定・旗', 'club-make': 'クラブを作った', manual: '運営から' };
+        alert(`ID「${aid}」　合計 ${r.total}点\n\n` + (r.items.length ? r.items.map((i) => `${day(i.at)}　${WHY[i.reason] || i.reason}${i.reason === 'manual' && i.note ? '：' + i.note : ''}　${i.pts > 0 ? '+' : ''}${i.pts}`).join('\n') : '記録はありません'));
+        return;
       } else if (act === 'pushtest') {
         b.disabled = true;
         const r = await admin({ op: 'push-test', aid });
