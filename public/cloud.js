@@ -44,6 +44,10 @@
     presSentAt = Date.now();
     raw({ t: 'pres', p: lastPres });
   }
+  // 自分の点とレベル（部屋の側が数えて送ってくる。この機械では数えない）
+  const ptsCbs = new Set();
+  const ptsBox = { last: null, on(cb) { ptsCbs.add(cb); return () => ptsCbs.delete(cb); } };
+  window.machiPts = ptsBox;
   function connect() {
     clearTimeout(retryTimer); retryTimer = null;
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -70,8 +74,11 @@
         cache.set(m.col, m.docs);
         for (const cb of subs.get(m.col) || []) { try { cb(snapOf(m.docs)); } catch (err) { console.error(err); } }
       } else if (m.t === 'peers') {
-        const ch = { peers: (m.peers || []).map((p) => ({ peer: p.peer, kind: 'viewer', sameTab: p.peer === m.you, presence: p.presence })) };
+        const ch = { peers: (m.peers || []).map((p) => ({ peer: p.peer, kind: 'viewer', sameTab: p.peer === m.you, presence: p.presence, ...(p.lv ? { lv: p.lv } : {}) })) };
         for (const cb of peerCbs) { try { cb(ch); } catch (err) { console.error(err); } }
+      } else if (m.t === 'pts') { // 自分の点とレベル
+        ptsBox.last = m;
+        for (const cb of ptsCbs) { try { cb(m); } catch (err) { console.error(err); } }
       } else if (m.t === 'acct-gone') { // 運営がこのIDを消した
         window.machiAcct?.logout();
       } else if ((m.t === 'ok' || m.t === 'err') && pending.has(m.rid)) {

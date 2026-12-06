@@ -121,10 +121,28 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 #acct form button{background:var(--ink)}
 #acErr{color:#c81e4a;font-weight:800;margin:0;min-height:1em}
 #acct b{color:var(--ink)}
+#lvBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
+#lvBox p{margin:0 0 6px;color:var(--sub)}
+#lvBox .lvBig{font-size:22px;font-weight:800;color:var(--ink)}
+#lvBox .lvBar{height:12px;border:2px solid var(--ink);border-radius:999px;background:#fff;overflow:hidden;margin:4px 0 6px}
+#lvBox .lvBar i{display:block;height:100%;background:#ffc93c}
+#lvBox details{margin-top:4px}#lvBox summary{cursor:pointer;font-weight:800;min-height:32px}
+#lvBox ul{list-style:none;margin:4px 0 0;padding:0;max-height:180px;overflow:auto}#lvBox li{display:flex;gap:8px;padding:3px 0;border-bottom:1px dotted #d6d9e6}#lvBox li span:first-child{flex:1}#lvBox li b{color:var(--ink)}
+#tut{position:fixed;inset:0;z-index:20;background:#1f234066;display:none}
+#tut.open{display:block}
+#tutCard{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:min(360px,calc(100% - 24px));background:var(--paper);border:2.5px solid var(--ink);border-radius:20px;box-shadow:0 4px 0 var(--ink);padding:16px 18px;text-align:center}
+#tutCard h2{margin:0 0 6px;font-size:18px;font-weight:800}#tutCard p{margin:0 0 12px;color:var(--sub);font-size:14px}
+#tutGo{border:2.5px solid var(--ink);border-radius:999px;background:#8b5cf6;color:#fff;font-weight:800;padding:0 22px;min-height:48px;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
+body.tut #panel{z-index:21}body.tut #bar{z-index:21}body.tut #setup{z-index:25}body.tut #say{pointer-events:none;opacity:.45}
+body.tut:has(#panel.open) #tutCard{display:none}
+body.tut #pb .join{animation:tutPulse 1s ease-in-out infinite}
+@keyframes tutPulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px #8b5cf655}}
+#yay{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#ffc93c;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 28px;text-align:center;font-weight:800;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+#yay.show{opacity:1;transform:translate(-50%,-50%) scale(1)}#yay b{display:block;font-size:26px;color:var(--ink)}#yay span{font-size:14px;color:#5b4a00}
 #cols{display:flex;gap:8px;flex-wrap:wrap}
 #cols button{width:44px;height:44px;border-radius:50%;border:2.5px solid var(--ink);cursor:pointer}
 #cols button[aria-pressed=true]{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
-.toast{position:fixed;left:50%;top:72px;transform:translateX(-50%);padding:8px 18px;font-weight:800;pointer-events:none;transition:opacity .3s}
+.toast{position:fixed;left:50%;top:72px;z-index:45;transform:translateX(-50%);padding:8px 18px;font-weight:800;pointer-events:none;transition:opacity .3s}
 svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 @media(max-width:600px){
  #panel{left:8px;right:8px;width:auto;top:auto;bottom:70px;max-height:58%}
@@ -228,6 +246,8 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <form id="say" class="pill" autocomplete="off"><input id="sayIn" maxlength="40" placeholder="ひとこと話す…" aria-label="ひとこと"><button class="btn">話す</button></form>
 </div>
 
+<div id="tut" role="dialog" aria-modal="true" aria-labelledby="tutT"><div id="tutCard"><h2 id="tutT"></h2><p>まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。</p><button type="button" id="tutGo">📖 読書会を見る</button></div></div>
+<div id="yay" role="status" aria-live="polite"><b></b><span></span></div>
 <div id="trial" class="pill">お試しモード：あなたの画面の中だけで動きます（保存されません）</div>
 <aside id="panel" aria-live="polite">
  <div id="ph"><h2 id="pTitle"></h2><p id="pSub"></p><button id="close" aria-label="閉じる">✕</button></div>
@@ -242,6 +262,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
    <div id="cols"></div>
    <button>この街に入る</button></form>
   <button type="button" id="replay">到着シーンをもう一度見る</button>
+  <section id="lvBox" aria-labelledby="lvT" hidden></section>
   <section id="acct" aria-labelledby="acT" hidden></section>
   <section id="pushBox" aria-labelledby="puT" hidden></section>
  </div>
@@ -525,7 +546,7 @@ function snowDraw(){const el=$('#snow');el.innerHTML=flakes.map(f=>`<circle cx="
 let prof=store.get('machi-prof');
 const me={x:18.5,y:9.5,tx:18.5,ty:9.5,msg:'',mt:0};
 const people=new Map();// key -> {x,y,tx,ty,nick,col,msg,mt,kind,el,sig}
-function avatarSVG(a){const npc=a.kind==='npc',mine=a.kind==='me';const nm=esc(a.nick)+(mine?'（あなた）':'');const nw=(a.nick.length+(mine?5:0))*11+16;
+function avatarSVG(a){const npc=a.kind==='npc',mine=a.kind==='me',lv=a.lv>0?`Lv${a.lv}`:'';const nm=esc(a.nick)+(mine?'（あなた）':'')+(lv?` <tspan font-size="9.5" font-weight="800" fill="#8b5cf6">${lv}</tspan>`:'');const nw=(a.nick.length+(mine?5:0))*11+16+(lv?lv.length*6+4:0);
  let s=`<ellipse cx="0" cy="0" rx="11" ry="4.5" fill="#1f234033"/>`+
  `<path d="M-9,-2 Q-10,-16 0,-17 Q10,-16 9,-2 Z" fill="${a.col}" stroke="${INK}" stroke-width="1.6"/>`+
  `<circle cx="0" cy="-27" r="11" fill="#ffe4cc" stroke="${INK}" stroke-width="1.6"/>`+
@@ -546,7 +567,7 @@ npcs.forEach((n,i)=>{n.tx=n.x;n.ty=n.y;n.next=Date.now()+i*900});
 let peerCount=0;
 function tick(dt){const now=Date.now();
  const step=(a,sp)=>{const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy);if(d>.02){const k=Math.min(1,sp*dt/d);a.x+=dx*k;a.y+=dy*k}};
- if(moveMe(dt,now))follow();upsert('me',{kind:'me',nick:prof?.nick||'ゲスト',col:prof?.col||COLS[0],x:me.x,y:me.y,tx:me.tx,ty:me.ty,msg:me.msg,mt:me.mt});
+ if(moveMe(dt,now))follow();upsert('me',{kind:'me',lv:trial?0:+window.machiPts?.last?.lv||0,nick:prof?.nick||'ゲスト',col:prof?.col||COLS[0],x:me.x,y:me.y,tx:me.tx,ty:me.ty,msg:me.msg,mt:me.mt});
  const showNpc=SHOW_NPC&&peerCount<4;
  npcs.forEach((n,i)=>{const k='npc'+i;if(!showNpc){if(people.has(k)){people.get(k).el.remove();people.delete(k)}return}
   if(now>n.next){const p=PLACES[Math.floor(Math.random()*PLACES.length)];n.tx=p.x+p.w/2+(Math.random()-.5);n.ty=p.y+p.d+.5+Math.random()*.4;n.next=now+6000+Math.random()*9000;if(Math.random()<.45){n.msg=LINES[Math.floor(Math.random()*LINES.length)];n.mt=now}}
@@ -554,7 +575,7 @@ function tick(dt){const now=Date.now();
  for(const [k,a] of people){if(a.kind==='peer')step(a,2.6);
   const mv=Math.hypot(a.x-(a.px??a.x),a.y-(a.py??a.y))>.0005;a.px=a.x;a.py=a.y;const bob=mv&&!still?-Math.abs(Math.sin(now/85))*3:0;
   const [sx,sy]=P(a.x,a.y);a.el.setAttribute('transform',`translate(${sx.toFixed(1)},${(sy+bob).toFixed(1)})`);
-  const sig=a.nick+a.col+(a.msg&&now-a.mt<9000?a.msg+a.mt:'');if(sig!==a.sig){a.sig=sig;a.el.innerHTML=avatarSVG(a)}}
+  const sig=a.nick+a.col+(a.lv||'')+(a.msg&&now-a.mt<9000?a.msg+a.mt:'');if(sig!==a.sig){a.sig=sig;a.el.innerHTML=avatarSVG(a)}}
  flakes.forEach(f=>{f.y+=f.v*dt;f.x+=Math.sin(now/1300+f.r)*.0006;if(f.y>1)f.y=0})}
 /* ---------- 昼と夜（南魚沼の本当の時刻と太陽の高さで、24時間ずっと変わる） ---------- */
 // 確認用：URLの最後に ?jikan=21:00 をつけると、その時刻の見た目になる（ふだんは今の時刻）
@@ -642,7 +663,7 @@ function toast(t){const el=document.createElement('div');el.className='toast pil
 
 /* ---------- 自分の設定 ---------- */
 let pick=prof?.col||COLS[Math.floor(Math.random()*COLS.length)];
-function setupOpen(){acMode=needId()?'make':null;renderAcct();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
+function setupOpen(){acMode=needId()?'make':null;renderLv();renderAcct();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
 $('#cols').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;pick=b.dataset.c;[...$('#cols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===pick))});
 /* IDは必須（2026-12-06 社長）。Cloudflare版でIDがない機械は、IDを作るか入るまで街に入れない。お試しモードは今まで通り */
 const needId=()=>!!window.machiAcct&&!trial&&!window.machiAcct.current();
@@ -682,6 +703,23 @@ $('#acct').addEventListener('submit',async e=>{e.preventDefault();const A=window
  catch(x){err.textContent=x.message||'うまくいきませんでした';btn.disabled=false}});
 $('#me').onclick=setupOpen;
 function showMe(){$('#meName').textContent=prof?.nick||'ゲスト';$('#meDot').style.background=prof?.col||pick}
+
+/* ---------- ポイントとレベル（2026-12-06 社長。点は部屋の側が数える。ランキングは作らない） ---------- */
+const PT_WHY={id:()=>'IDを作った',club:t=>`クラブに入った（${clubOf(t)?.name||'クラブ'}）`,want:()=>'予定に「行きたい」','event':()=>'予定・旗を立てた','club-make':()=>'クラブを作った',manual:(t,n)=>'運営から'+(n?`：${n}`:'')};
+function renderLv(){const el=$('#lvBox'),m=window.machiPts?.last;if(trial||!m||!window.machiAcct?.current()){el.hidden=true;return}el.hidden=false;
+ const span=Math.max(1,m.next-m.cur),pc=Math.max(0,Math.min(100,(m.total-m.cur)/span*100));
+ el.innerHTML=`<h3 id="lvT" style="margin:0 0 4px;font-size:16px">⭐ レベル</h3><p><span class="lvBig">Lv${m.lv}</span>　${m.total}点</p><div class="lvBar" role="img" aria-label="次のレベルまで${Math.round(pc)}%"><i style="width:${pc}%"></i></div><p>あと<b>${m.next-m.total}点</b>でLv${m.lv+1}</p>`+
+ (m.items?.length?`<details><summary>もらったポイント</summary><ul>${m.items.map(i=>{const d=new Date(+i.at);return `<li><span>${esc((PT_WHY[i.reason]||(()=>'その他'))(i.target,i.note))}</span><span>${d.getMonth()+1}/${d.getDate()}</span><b>${i.pts>0?'+':''}${+i.pts}</b></li>`}).join('')}</ul></details>`:'')}
+function yay(m){const el=$('#yay');el.querySelector('b').textContent=`🎉 レベル${m.lv}になった！`;el.querySelector('span').textContent=`いま ${m.total}点`;el.classList.add('show');clearTimeout(yay.t);yay.t=setTimeout(()=>el.classList.remove('show'),2500)}
+window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();checkTut()});
+/* 読書会チュートリアル：一度も読書会に入ったことがない人は、入るまで先に進めない（飛ばせない。2026-12-06 社長） */
+const TUT_CLUB='c-dokusho';
+function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')}
+function checkTut(){const on=tutNeeded(),el=$('#tut');if(on===el.classList.contains('open'))return;el.classList.toggle('open',on);document.body.classList.toggle('tut',on);
+ if(on){$('#tutT').textContent=`ようこそ、${prof?.nick||'ゲスト'}さん（Lv${window.machiPts.last.lv}）`;setTimeout(()=>$('#tutGo').focus(),50)}}
+function goDokusho(){const c=clubOf(TUT_CLUB);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
+$('#tutGo').onclick=goDokusho;
+setInterval(checkTut,500);
 $('#say').addEventListener('submit',e=>{e.preventDefault();const v=$('#sayIn').value.trim();if(!v)return;me.msg=v.slice(0,32);me.mt=Date.now();$('#sayIn').value='';push()});
 
 /* ---------- みんなとつながる（room / db） ---------- */
@@ -689,7 +727,7 @@ let room=null;
 function push(){room?.presence({nick:(prof?.nick||'ゲスト').slice(0,10),col:prof?.col||pick,x:+me.x.toFixed(2),y:+me.y.toFixed(2),tx:+me.tx.toFixed(2),ty:+me.ty.toFixed(2),msg:me.msg,mt:me.mt}).catch(()=>{})}
 function onPeers(list){const seen=new Set();let n=0;
  for(const p of list){if(p.kind!=='viewer')continue;n++;if(p.sameTab)continue;const s=p.presence||{};const num=v=>Number.isFinite(+v)?Math.max(0,Math.min(N,+v)):5.5;
-  const k='p'+p.peer;seen.add(k);upsert(k,{kind:'peer',nick:String(s.nick||'だれか').slice(0,10),col:/^#[0-9a-f]{6}$/i.test(s.col)?s.col:'#9aa0b5',x:people.get(k)?.x??num(s.x),y:people.get(k)?.y??num(s.y),tx:num(s.tx??s.x),ty:num(s.ty??s.y),msg:String(s.msg||'').slice(0,32),mt:Math.min(Date.now(),+s.mt||0)})}
+  const k='p'+p.peer;seen.add(k);upsert(k,{kind:'peer',lv:Math.max(0,Math.min(999,Math.floor(+p.lv)||0)),nick:String(s.nick||'だれか').slice(0,10),col:/^#[0-9a-f]{6}$/i.test(s.col)?s.col:'#9aa0b5',x:people.get(k)?.x??num(s.x),y:people.get(k)?.y??num(s.y),tx:num(s.tx??s.x),ty:num(s.ty??s.y),msg:String(s.msg||'').slice(0,32),mt:Math.min(Date.now(),+s.mt||0)})}
  for(const [k,a] of people)if(a.kind==='peer'&&!seen.has(k)){a.el.remove();people.delete(k)}
  peerCount=n;$('#onN').textContent=Math.max(1,n);if(n>CAP)toast('いま満員に近いです（200人）')}
 function useSample(){if(live)return;events=withFixed(SAMPLE.slice());renderFlags()}

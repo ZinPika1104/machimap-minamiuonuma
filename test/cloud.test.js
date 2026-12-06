@@ -162,5 +162,23 @@ describe('cloud.js', () => {
     expect(store.get('machi-uid')).not.toBe(before);
     expect(location.reload).toHaveBeenCalled();
   });
+  it('自分の点（pts）を覚えて、知らせる先に渡す', async () => {
+    const { ws } = await load();
+    const got = [];
+    window.machiPts.on((m) => got.push(m.total));
+    expect(window.machiPts.last).toBe(null);
+    ws().open();
+    ws().msg({ t: 'pts', total: 3, lv: 2, cur: 3, next: 6, dokusho: true, items: [], up: true });
+    expect(window.machiPts.last.lv).toBe(2);
+    expect(got).toEqual([3]);
+  });
+  it('名札の一覧にレベル（lv）を通す', async () => {
+    const { room, ws } = await load();
+    let peers = null;
+    room.onPeers((ch) => { peers = ch.peers; });
+    ws().open();
+    ws().msg({ t: 'peers', you: 'p1', peers: [{ peer: 'p1', presence: {}, lv: 2 }, { peer: 'p2', presence: {} }] });
+    expect(peers[0].lv).toBe(2);
+    expect(peers[1].lv).toBe(undefined);
+  });
 });
-
