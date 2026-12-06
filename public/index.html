@@ -72,6 +72,13 @@ button,input{font:inherit;color:inherit}
 .join.on{background:var(--pink);color:#fff}
 .tano{border:2px solid var(--ink);border-radius:999px;padding:0 14px;min-height:36px;background:#fff;font-weight:800;cursor:pointer}
 .tano.on{background:var(--yel)}
+.bform textarea{width:100%;box-sizing:border-box;border:2px solid var(--ink);border-radius:12px;padding:8px 10px;font:inherit;font-size:15px;min-height:72px;resize:vertical}
+.bform .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.bpost{border:2px solid var(--ink);border-radius:14px;background:#fff;padding:10px 12px;margin-bottom:8px}
+.bpost p{margin:0 0 6px;white-space:pre-wrap;word-break:break-word;font-size:15px}
+.bpost .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bpost .row .m{flex:1}
+.bsort{display:flex;gap:6px;align-items:center;margin:12px 0 8px}.bsort .sbtn.on{background:var(--ink);color:#fff}
 .btabs{display:flex;gap:6px;margin:0 0 10px}.btabs .sbtn{flex:1;min-height:38px;font-size:14px}.btabs .sbtn.on{background:var(--ink);color:#fff}
 .work{padding-bottom:12px;margin-bottom:12px;border-bottom:1.5px dashed #c9cfdb}.work:last-child{border-bottom:0}
 .work h3 small{font-weight:600;color:var(--sub);font-size:12px;margin-left:4px}.work .row{margin-top:6px}
@@ -714,13 +721,22 @@ function openPlace(p,keep){if(!p)return;if(p.kind==='board'){openBoard(keep);ret
  <h3>ここで何かやる</h3>${!live||!canWrite?'<p class="empty">共有モード（招待された人が開いたとき）で旗を立てられます。</p>':myLeadClubs().length?`<form id="fNew">${clubSelect('fC')}<input id="fT" maxlength="24" required placeholder="例：みんなで雪かき" aria-label="やること"><input id="fW" maxlength="20" placeholder="いつ（例：土曜 10時〜）" aria-label="いつ"><button>旗を立てる</button></form>`:noLeadMsg()}`;
  if(keep){const t=$('#fT'),w=$('#fW');if(t){t.value=draft.t;w.value=draft.w}}}
 /* ---------- 浦佐の広場の掲示板（2026-12-06 社長）：目安箱（第2弾）と工事中の「楽しみ」 ---------- */
-let boardTab='works',boardData=null;
+let boardTab='works',boardData=null,boardSort='wakaru';
 const tanoOf=k=>boardData?.tano?.[k]||{n:0,me:false};
 const tanoBtn=k=>{const t=tanoOf(k);return `<button class="tano${t.me?' on':''}" data-tano="${esc(k)}" aria-pressed="${t.me}">楽しみ ${t.n}</button>`};
 function openBoard(keep,tab){if(tab)boardTab=tab;openId='hiroba';$('#panel').classList.add('open');$('#pTitle').textContent='浦佐の広場・掲示板';$('#pSub').textContent='浦佐エリア｜南魚沼の「こうなってほしい」と「できていく途中」が集まる場所';
  const tabs=`<div class="btabs" role="tablist">${[['meyasu','目安箱'],['works','工事中']].map(([k,l])=>`<button role="tab" class="sbtn${boardTab===k?' on':''}" aria-selected="${boardTab===k}" data-btab="${k}">${l}</button>`).join('')}</div>`;
- $('#pb').innerHTML=tabs+(boardTab==='works'?worksHTML():meyasuHTML())}
-function meyasuHTML(){return '<p class="empty">目安箱は、もうすぐ書けるようになります。「南魚沼がこうなってほしい」をみんなで集めて、「わかる」を押し合う場所です。</p>'}
+ const ta=$('#bText'),draft=keep&&ta?ta.value:'',foc=draft!==''&&document.activeElement===ta;// 書きかけは作り直しても残す
+ $('#pb').innerHTML=tabs+(boardTab==='works'?worksHTML():meyasuHTML());
+ const t2=$('#bText');if(t2&&draft){t2.value=draft;t2.dispatchEvent(new Event('input',{bubbles:true}));if(foc)t2.focus()}}
+const BMAX=140,blen=t=>[...String(t||'').trim()].length;
+function meyasuHTML(){if(!window.machiBoard||trial)return '<p class="empty">目安箱は、共有モード（招待された人が開いたとき）で見られます。</p>';
+ const form=needId()?'<p class="m">「南魚沼がこうなってほしい」を書いたり「わかる」を押したりするには、IDを作るか、IDで入ってね。</p><button class="join" data-bid>IDを作る・入る</button>'
+  :`<form class="bform" id="bForm"><label for="bText"><b>南魚沼がこうなってほしい、を書こう</b></label><textarea id="bText" maxlength="400" placeholder="例：駅前に夜まで勉強できる場所がほしい（個人名・悪口は書かない）"></textarea><div class="row"><span class="m" id="bLeft">あと${BMAX}字</span><button class="join">書く</button></div><p class="note" style="margin:4px 0 0">個人名・悪口は書かないでね。書いた声はみんなに見えます（名前つき・1日3件まで）。</p></form>`;
+ return form+`<div class="bsort" role="group" aria-label="並べ方"><span class="m">並べ方</span>${[['wakaru','わかる順'],['new','新しい順']].map(([k,l])=>`<button class="sbtn${boardSort===k?' on':''}" aria-pressed="${boardSort===k}" data-bsort="${k}">${l}</button>`).join('')}</div><div id="bList">${postsHTML()}</div>`}
+function postsHTML(){const P=[...(boardData?.posts||[])].sort((a,b)=>boardSort==='wakaru'?(b.n-a.n)||(b.at-a.at):b.at-a.at);
+ if(!P.length)return '<p class="empty">まだ声がありません。最初のひとことを書いてみよう。</p>';
+ return P.map(x=>{const d=new Date(x.at);return `<div class="bpost"><p>${esc(x.text)}</p><div class="row"><span class="m">${esc(x.nick)}・${d.getMonth()+1}/${d.getDate()}</span><button class="tano${x.me?' on':''}" data-wakaru="${esc(x.id)}" aria-pressed="${!!x.me}">わかる ${+x.n||0}</button>${x.mine?`<button class="del" data-bdel="${esc(x.id)}">消す</button>`:`<button class="del" data-breport="${esc(x.id)}">報告</button>`}</div></div>`}).join('')}
 function worksHTML(){const W=window.machiWorks;if(!W)return '<p class="empty">共有モード（招待された人が開いたとき）で見られます。</p>';
  const list=W.buildWorks({roadworks:ROADWORKS,places:PLACES,events,now:Date.now()});
  if(!list.length)return '<p class="empty">いま工事中の場所はありません。</p>';
@@ -728,13 +744,22 @@ function worksHTML(){const W=window.machiWorks;if(!W)return '<p class="empty">�
   const when=w.kind==='place'?`${doneLabel(w.src)} ${w.word}予定`:`${md(w.src)} ${w.word}`;
   const body=w.done?`<div class="m">完成！みんなで待った人：${t.n}人</div>`:w.kind==='place'?`<div class="m">${esc(w.src.prep||'工事中：柱と梁が立ち、少しずつ形になっています')}</div>`:`<div class="bar"><i style="width:${(prog(w.src)*100).toFixed(1)}%"></i></div><div class="m">${w.kind==='ev'?STAGE(w.src)+'・':''}あと${leftS(w.doneAt-Date.now())}</div>`;
   return `<div class="build work"><h3 style="margin-top:0">${esc(w.name)}<small>${an?esc(an)+'エリア':''}</small></h3><div class="m">${esc(when)}</div>${body}<div class="row">${tanoBtn(w.key)}</div></div>`}).join('')}
+$('#pb').addEventListener('input',e=>{if(e.target.id!=='bText')return;const n=BMAX-blen(e.target.value),el=$('#bLeft');if(el){el.textContent=n>=0?`あと${n}字`:`${-n}字多いです`;el.style.color=n<0?'#e11d48':''}});
+$('#pb').addEventListener('submit',async e=>{if(e.target.id!=='bForm')return;e.preventDefault();const ta=$('#bText'),t=ta.value.trim(),btn=e.target.querySelector('button');
+ if(!t){toast('書く内容がありません');return}if(blen(t)>BMAX){toast(`${BMAX}字までです`);return}
+ btn.disabled=true;try{await window.machiBoard.post(t);ta.value='';$('#bLeft').textContent=`あと${BMAX}字`;boardSort='new';$('#bList').innerHTML=postsHTML();openBoard(true);toast('書きました')}catch(err){toast(err?.message||'書けませんでした')}finally{btn.disabled=false}});
 $('#pb').addEventListener('click',async e=>{const bt=e.target.closest('[data-btab]');if(bt){boardTab=bt.dataset.btab;openBoard(true);return}
+ if(e.target.closest('[data-bid]')){setupOpen();idGate();return}
+ const bs=e.target.closest('[data-bsort]');if(bs){boardSort=bs.dataset.bsort;openBoard(true);return}
+ const wk=e.target.closest('[data-wakaru]');if(wk){if(needId()){setupOpen();idGate();return}const id=wk.dataset.wakaru,on=!(boardData?.posts||[]).find(p=>p.id===id)?.me;wk.disabled=true;try{await window.machiBoard.react('wakaru',id,on)}catch(err){toast(err?.message||'押せませんでした')}finally{wk.disabled=false}return}
+ const rp=e.target.closest('[data-breport]');if(rp){if(needId()){setupOpen();idGate();return}if(!confirm('この投稿を運営に報告しますか？\n（個人名・悪口などが書かれているとき）'))return;try{await window.machiBoard.report(rp.dataset.breport);toast('報告しました')}catch(err){toast(err?.message||'報告できませんでした')}return}
+ const bd=e.target.closest('[data-bdel]');if(bd){if(!confirm('自分の投稿を消しますか？\n「わかる」の数も消えます。'))return;try{await window.machiBoard.del(bd.dataset.bdel);toast('消しました')}catch(err){toast(err?.message||'消せませんでした')}return}
  const tb=e.target.closest('[data-tano]');if(!tb)return;
  if(!window.machiBoard||trial){toast('共有モード（招待された人が開いたとき）で押せます');return}
  if(needId()){setupOpen();idGate();return}
  const k=tb.dataset.tano,on=!tanoOf(k).me;tb.disabled=true;
  try{await window.machiBoard.react('tanoshimi',k,on)}catch(err){toast(err?.message||'押せませんでした')}finally{tb.disabled=false}});
-window.machiBoard?.sub(m=>{boardData=m;if(openId==='hiroba')openBoard(true);else for(const b of document.querySelectorAll('#pb [data-tano]'))b.outerHTML=tanoBtn(b.dataset.tano)});
+window.machiBoard?.sub(m=>{boardData=m;if(openId==='hiroba'&&boardTab==='meyasu'&&$('#bList'))$('#bList').innerHTML=postsHTML();else if(openId==='hiroba')openBoard(true);else for(const b of document.querySelectorAll('#pb [data-tano]'))b.outerHTML=tanoBtn(b.dataset.tano)});
 function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calKeys.indexOf(gMonth),L={ok:'空き',ng:'×',yo:'予約',kari:'仮',past:'—'};
  let cells='';for(let k=0;k<first;k++)cells+='<i></i>';
  for(let dd=1;dd<=n;dd++){const st=calDay(gMonth,dd),ev=c.ev?.[dd];cells+=`<span class="gd ${st}"><b>${dd}</b><small>${L[st]}</small>${ev?`<em>${esc(ev)}</em>`:''}</span>`}

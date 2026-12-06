@@ -22,6 +22,10 @@ describe('作ったマップ（public/index.html）', () => {
   it('浦佐の広場と掲示板が入っている', () => {
     expect(html).toContain('<script src="works.js"></script>');
     expect(html).toContain("id:'hiroba'");
-    expect(html).toContain('もうすぐ書けるようになります');
+  });
+  it('目安箱が書けるようになっている', () => {
+    expect(html).toContain('南魚沼がこうなってほしい、を書こう');
+    expect(html).toContain('個人名・悪口は書かない');
+    expect(html).not.toContain('もうすぐ書けるようになります');
   });
 });
