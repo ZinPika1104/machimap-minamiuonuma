@@ -1,4 +1,4 @@
-// 振り分け：/ws → 街の部屋、/health → 起動時刻、/push-key → 通知の公開鍵、/admin → 運営用（合言葉が必要）、それ以外 → マップのページ
+// 振り分け（決まった時刻の仕事は下の scheduled）：/ws → 街の部屋、/health → 起動時刻、/push-key → 通知の公開鍵、/admin → 運営用（合言葉が必要）、それ以外 → マップのページ
 export { Town } from './town.js';
 import { keyMatches } from './rules.js';
 import { publicKeyOf } from './webpush.js';
@@ -28,5 +28,10 @@ export default {
       return res;
     }
     return env.ASSETS.fetch(req);
+  },
+  // 決まった時刻の仕事（wrangler.jsonc の triggers）：毎週月曜20:30（日本時間）＝ 月曜11:30（世界時）に読書会のお知らせ
+  async scheduled(event, env, ctx) {
+    const town = env.TOWN.get(env.TOWN.idFromName('main'));
+    ctx.waitUntil(town.dokushoRemind(event.scheduledTime).then((r) => console.log('読書会のお知らせ', new Date(event.scheduledTime).toISOString(), JSON.stringify(r))));
   },
 };

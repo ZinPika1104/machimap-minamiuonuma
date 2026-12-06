@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { COLS, checkWrite, makeLimiter } from './rules.js';
 import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
 import { allowedEndpoint, sendPush } from './webpush.js';
-import { noticeFor, quotaOk, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
+import { noticeFor, quotaOk, dokushoNotice, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
 import { levelOf, decideAward } from './points.js';
 
 const MAX_CONN = 220;
@@ -218,6 +218,19 @@ export class Town extends DurableObject {
     if (!quotaOk(this.sql.exec('SELECT uid, at FROM push_log').toArray(), uid, now, this.townMax())) return false;
     this.sql.exec('INSERT INTO push_log (uid, at) VALUES (?, ?)', uid, now);
     return this.enqueue(noticeFor(ev), 'SELECT endpoint FROM push_subs WHERE uid != ?', uid);
+  }
+  /** 読書会の定例のお知らせ（毎週月曜20:30の cron から呼ばれる）。読書会のメンバーで通知を受け取っている機械へ。
+   *  同じ日に2回は送らない。一時停止中・鍵がないときは送らない。force は運営の試し用（同じ日でも送る） */
+  dokushoRemind(now = Date.now(), force = false) {
+    if (!this.vapid()) return { sent: 0, why: 'no-key' };
+    if (this.pushPaused()) return { sent: 0, why: 'paused' };
+    const r = dokushoNotice(now);
+    if (!r) return { sent: 0, why: 'not-today' };
+    const last = this.sql.exec("SELECT v FROM kv WHERE k = 'dokusho_sent'").toArray()[0]?.v;
+    if (last === r.ymd && !force) return { sent: 0, why: 'already' };
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('dokusho_sent', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", r.ymd);
+    const sent = this.enqueue(r.notice, `SELECT endpoint FROM push_subs WHERE uid IN (SELECT json_extract(v, '$.uid') FROM docs WHERE col = 'members' AND json_extract(v, '$.club') = ? AND json_extract(v, '$.role') IN ('leader', 'sub', 'member'))`, DOKUSHO);
+    return { sent, ymd: r.ymd, body: r.notice.body };
   }
   enqueue(notice, sel, ...args) {
     const payload = JSON.stringify(notice);
@@ -532,6 +545,12 @@ export class Town extends DurableObject {
       if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
       const n = this.enqueue({ title: 'まちマップ南魚沼', body: '通知のテストです。これが見えたら通知は届いています。', url: '/' }, 'SELECT endpoint FROM push_subs WHERE uid = ?', row.uid);
       return Response.json({ ok: true, devices: n });
+    }
+    // 読書会のお知らせを今すぐ試す（運営用）。now を付けるとその時刻として扱う（月曜でないと送らない）。同じ日でも送り直す
+    if (body?.op === 'dokusho-remind') {
+      const now = body.now ? Date.parse(body.now) : Date.now();
+      if (!Number.isFinite(now)) return Response.json({ error: '時刻の形が正しくありません' }, { status: 400 });
+      return Response.json({ ok: true, ...this.dokushoRemind(now, true) });
     }
     // クラブの役割を変える（代表・副代表・メンバー）。id＝メンバーの記録、または club＋aid（そのIDをクラブに入れる）
     // マップに組み込みのクラブ（読書会など）は代表がいないので、運営がここで決める
