@@ -97,6 +97,16 @@ try {
   if (A.lastPts().total !== 7) throw new Error('行きたいの上限・付け直しが効いていません');
   console.log('  ・ 行きたい：1日3回まで、付け直しで増えない：OK');
 
+  const up = await B.until((m) => m.t === 'lvup' && m.nick === 'たろう' && m.lv === 3, 3000, 'はなこへの「たろうがLv3」');
+  if ('total' in up || 'uid' in up || !Array.isArray(up.peers) || !up.peers.length) throw new Error('レベルアップの知らせの中身が違います ' + JSON.stringify(up));
+  if (A.inbox.some((m) => m.t === 'lvup' && m.nick === 'たろう')) throw new Error('本人にも自分のレベルアップの知らせが届きました');
+  const C = client('uid-c-' + aid);
+  await C.open; C.hello();
+  const recent = await C.until((m) => m.t === 'lvups', 3000, 'あとから来た人への最近のレベルアップ');
+  if (!recent.list.some((x) => x.nick === 'たろう' && x.lv === 3)) throw new Error('最近のレベルアップに入っていません ' + JSON.stringify(recent));
+  C.ws.close();
+  console.log('  ・ レベルアップが街のみんなに届く（本人以外・点数なし・あとから来た人にも）：OK');
+
   const e1 = await A.must({ t: 'add', col: 'events', v: { place: 'test', title: 'テスト', when: '', by: uA, nick: 'たろう', at: Date.now(), notify: false } });
   made.events.push(e1.id);
   await A.pts(9, '予定を立てた点');
@@ -118,6 +128,13 @@ try {
   console.log('  ・ IDを消すと点も消える：OK');
   await A.must({ t: 'acct-del', aid, pass: PASS });
   await B.must({ t: 'acct-del', aid: bid, pass: PASS });
+  const D = client('uid-d-' + aid);
+  await D.open; D.hello();
+  const left = await D.until((m) => m.t === 'lvups', 3000, '消したあとの最近のレベルアップ');
+  if (left.list.some((x) => x.nick === 'たろう' || x.nick === 'はなこ')) throw new Error('消したIDのレベルアップが流れる欄に残っています');
+  if (left.list.some((x) => 'uid' in x)) throw new Error('流れる欄に本人の番号が入っています');
+  D.ws.close();
+  console.log('  ・ IDを消すとレベルアップの知らせも消える：OK');
   for (const c of [A, A2, B]) c.ws.close();
   console.log('PTS OK', aid);
   process.exit(0);

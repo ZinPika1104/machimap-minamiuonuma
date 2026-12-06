@@ -14,6 +14,7 @@ const MAX_PUSH_SUBS = 3000;
 const PUSH_BATCH = 10; // 1回のタイマーで送る台数（無料プランの上限に合わせて小さく区切る）
 const PUSH_SUBJECT = 'https://machimap-minamiuonuma.otayuki1104.workers.dev';
 const FIXED_CLUB_IDS = ['c-dokusho']; // マップに組み込みのクラブ（共有データにクラブの記録がない）
+const LVUP_KEEP_MS = 3600_000, LVUP_MAX = 3; // 流れる欄に出すレベルアップ：1時間以内の最新3件
 const DOKUSHO = 'c-dokusho'; // チュートリアルで入る読書会
 const IN_CLUB = ['leader', 'sub', 'member']; // 申請中（pending）は入っていない扱い
 const FAIL_MAX = 5, FAIL_WINDOW = 10 * 60_000; // 同じIDで間違えられるのは10分に5回まで
@@ -112,6 +113,7 @@ export class Town extends DurableObject {
           // 消されたIDで入ったままの機械には、ぬけてもらう
           if (typeof m.aid === 'string' && !this.sql.exec('SELECT 1 FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray().length) this.safeSend(ws, { t: 'acct-gone' });
           else if (this.hasAcct(att.uid)) this.safeSend(ws, this.ptsMsg(att.uid));
+          this.safeSend(ws, this.lvupsMsg());
           this.schedulePeers();
           return;
         case 'sub':
@@ -258,7 +260,31 @@ export class Town extends DurableObject {
     const msg = this.ptsMsg(uid);
     if (msg.lv > was) msg.up = true;
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, msg);
+    if (msg.up) { try { this.announceLvup(uid, msg.lv, now); } catch { /* 知らせられなくても点は記録済み */ } }
     this.schedulePeers();
+  }
+  /** 最近（1時間以内）のレベルアップ。流れる欄に出す。点数は入れない */
+  recentLvups(now = Date.now()) {
+    let list = [];
+    try { list = JSON.parse(this.sql.exec("SELECT v FROM kv WHERE k = 'lvups'").toArray()[0]?.v || '[]'); } catch { /* 壊れていたら空 */ }
+    return (Array.isArray(list) ? list : []).filter((x) => now - x.at < LVUP_KEEP_MS).slice(-LVUP_MAX);
+  }
+  saveLvups(list) {
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('lvups', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify(list));
+  }
+  lvupsMsg() {
+    return { t: 'lvups', list: this.recentLvups().map(({ nick, lv, at }) => ({ nick, lv, at })) };
+  }
+  /** レベルが上がったことを、本人以外の街のみんなに知らせる（名前とレベルだけ） */
+  announceLvup(uid, lv, now) {
+    const row = this.sql.exec('SELECT prof FROM accounts WHERE uid = ?', uid).toArray()[0];
+    let nick = 'ゲスト';
+    try { nick = String(JSON.parse(row?.prof || '{}')?.nick || 'ゲスト').slice(0, 10) || 'ゲスト'; } catch { /* 名前なし */ }
+    const item = { nick, lv, at: now };
+    this.saveLvups(this.recentLvups(now).concat({ ...item, uid }).slice(-LVUP_MAX)); // 本人の番号は消すときのためだけに持つ（配らない）
+    const socks = this.ctx.getWebSockets();
+    const peers = socks.map((w) => w.deserializeAttachment()).filter((a) => a?.uid === uid).map((a) => a.peer);
+    for (const w of socks) if (w.deserializeAttachment()?.uid !== uid) this.safeSend(w, { t: 'lvup', ...item, peers });
   }
   /** 決まり（points.js）に合えば点をつける。IDのない人にはつけない */
   award(uid, reason, target) {
@@ -377,6 +403,12 @@ export class Town extends DurableObject {
     this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', aid);
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM points WHERE uid = ?', uid);
+    const ups = this.recentLvups();
+    if (ups.some((x) => x.uid === uid)) { // 消したIDのレベルアップは流れる欄からも消す
+      this.saveLvups(ups.filter((x) => x.uid !== uid));
+      const msg = JSON.stringify(this.lvupsMsg());
+      for (const w of this.ctx.getWebSockets()) this.safeSend(w, msg);
+    }
     this.broadcastSnap('members'); this.broadcastSnap('joins');
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, { t: 'acct-gone' });
     return { members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead };
