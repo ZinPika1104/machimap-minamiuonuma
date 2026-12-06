@@ -238,11 +238,12 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 #splash .sl small{display:block;font-size:.5em;color:#fffdf7;letter-spacing:.3em;margin-top:4px}
 #splash .tr{position:relative;width:min(320px,76vw);height:40px;margin-top:34px}
 #splash .rl{position:absolute;left:0;right:0;bottom:6px;height:3px;border-radius:2px;background:#3c4478}
-#splash .rl i{display:block;height:100%;width:100%;border-radius:2px;background:#ffc93c;transform-origin:0 50%;transform:scaleX(.03);animation:spBar 5s cubic-bezier(.25,.55,.35,1) forwards}
-#splash .mv{position:absolute;left:0;right:0;bottom:10px;height:24px;transform:translateX(3%);animation:spMv 5s cubic-bezier(.25,.55,.35,1) forwards}
+#splash .rl i{display:block;height:100%;width:100%;border-radius:2px;background:#ffc93c;transform-origin:0 50%;transform:scaleX(0);animation:spBar 6s linear forwards}
+#splash .mv{position:absolute;left:0;right:0;bottom:10px;height:24px;transform:translateX(0);animation:spMv 6s linear forwards}
 /* 地図を組み立てている間も止まらないよう、動きは変形（transform）だけで描く。最初はじわじわ伸び、準備ができたら一気に走り抜ける（2026-12-07 社長） */
-@keyframes spBar{from{transform:scaleX(.03)}to{transform:scaleX(.9)}}
-@keyframes spMv{from{transform:translateX(3%)}to{transform:translateX(90%)}}
+/* 最初の1秒でゆっくり10%まで → 2.5秒で45%まで徐々に → その後もゆっくり伸び続ける（2026-12-07 社長） */
+@keyframes spBar{0%{transform:scaleX(0);animation-timing-function:ease-in}16.7%{transform:scaleX(.1);animation-timing-function:ease-in-out}41.7%{transform:scaleX(.45);animation-timing-function:ease-out}100%{transform:scaleX(.9)}}
+@keyframes spMv{0%{transform:translateX(0);animation-timing-function:ease-in}16.7%{transform:translateX(10%);animation-timing-function:ease-in-out}41.7%{transform:translateX(45%);animation-timing-function:ease-out}100%{transform:translateX(90%)}}
 #splash svg{position:absolute;bottom:0;left:0;width:72px;height:24px;transform:translateX(-100%)}
 #splash .sm{font:500 13px/1.4 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;color:#c9cde6;margin-top:6px;min-height:1.4em}
 #splash .fl{position:absolute;width:4px;height:4px;border-radius:50%;background:#fffdf7;opacity:.7;animation:spFall 6s linear infinite}
@@ -303,9 +304,10 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 <script>
 /* 最初の画面：読み込みが進むほど新幹線が右へ。地図に旗が出たら（来なくても7秒で）到着して消える */
 (function(){var sp=document.getElementById('splash'),bar=sp.querySelector('.rl i'),mv=sp.querySelector('.mv'),sm=sp.querySelector('.sm'),t0=Date.now(),done=false;
+ bar.addEventListener('animationstart',function(){t0=Date.now()});/* 数えはじめは、新幹線が動きだしたとき */
  function zoom(el,to,ms){var cur=getComputedStyle(el).transform;el.style.animation='none';el.style.transform=cur;
   if(el.animate)el.animate([{transform:cur},{transform:to}],{duration:ms,easing:'cubic-bezier(.55,0,.85,.3)',fill:'forwards'});else el.style.transform=to}
- window.splashDone=function(){if(done)return;done=true;var w=Math.max(0,2500-(Date.now()-t0));/* 最低2.5秒は見せる（2026-12-07 社長：もう少し長く） */
+ window.splashDone=function(){if(done)return;done=true;var w=Math.max(0,3000-(Date.now()-t0));/* 動きだしてから最低3秒は見せる（1秒で10%、そこから徐々に。2026-12-07 社長） */
   setTimeout(function(){zoom(bar,'scaleX(1)',380);zoom(mv,'translateX(165%)',650);/* 最後はビュンと走り抜ける */
    setTimeout(function(){sm.textContent='浦佐に到着！'},300);
    setTimeout(function(){sp.classList.add('out');setTimeout(function(){sp.remove()},700)},1200)},w)};
