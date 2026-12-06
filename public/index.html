@@ -11,7 +11,9 @@
 <meta name="apple-mobile-web-app-title" content="まちマップ">
 <meta name="theme-color" content="#e3ebf1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Shippori+Mincho:wght@600&display=swap" rel="stylesheet">
+<!-- 文字の取り込みで最初の画面（新幹線の読み込み）を待たせない（2026-12-07） -->
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Shippori+Mincho:wght@600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Shippori+Mincho:wght@600&display=swap" rel="stylesheet"></noscript>
 <style>
 /* VOICE everyday and playful: a little town students drop into, like a chat game
    IDEA an isometric toy-town board of Minami-Uonuma in early winter, snow on the roofs
@@ -200,6 +202,10 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  #zoom{top:auto;bottom:140px;transform:none;right:10px}
  #zoom button{width:44px;height:44px}
  #logo{font-size:16px}
+ #clock{display:none} /* スマホでは時刻と昼夜は出さない（2026-12-07 社長） */
+ #online{padding:6px 10px;gap:5px}#online .onCap{display:none} /* スマホでは人数だけ（クラブの横に並ぶ） */
+ #clubsBtn{padding:0 12px}
+ #top{left:10px;right:10px;gap:6px}#areas button{padding:0 10px}
  #now{order:3;flex-basis:100%}
  #me{max-width:34%}
  #note{bottom:66px}
@@ -224,6 +230,20 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 #pb .build .bar i{display:block;height:100%;background:var(--yel)}
 #pb .cd{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums}
 @media(max-width:600px){#note{display:none}}
+
+/* 最初の画面：小さな新幹線が走る読み込み表示（2026-12-07 社長：案3） */
+#splash{position:fixed;inset:0;z-index:70;background:#1a1f45;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fffdf7;transition:opacity .6s}
+#splash.out{opacity:0;pointer-events:none}
+#splash .sl{font:800 clamp(30px,8vw,44px)/1.2 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;color:#ffc93c;letter-spacing:.04em;text-align:center}
+#splash .sl small{display:block;font-size:.5em;color:#fffdf7;letter-spacing:.3em;margin-top:4px}
+#splash .tr{position:relative;width:min(320px,76vw);height:40px;margin-top:34px}
+#splash .rl{position:absolute;left:0;right:0;bottom:6px;height:3px;border-radius:2px;background:#3c4478}
+#splash .rl i{display:block;height:100%;width:0;border-radius:2px;background:#ffc93c;transition:width .4s ease-out}
+#splash svg{position:absolute;bottom:10px;left:0;width:72px;height:24px;transform:translateX(-100%);transition:left .4s ease-out}
+#splash .sm{font:500 13px/1.4 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;color:#c9cde6;margin-top:6px;min-height:1.4em}
+#splash .fl{position:absolute;width:4px;height:4px;border-radius:50%;background:#fffdf7;opacity:.7;animation:spFall 6s linear infinite}
+@keyframes spFall{from{transform:translateY(-10vh)}to{transform:translateY(110vh)}}
+@media(prefers-reduced-motion:reduce){#splash .fl{animation:none}#splash .rl i,#splash svg{transition:none}}
 
 /* 到着シーン（新幹線・トンネル） */
 #intro{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 50% 30%,#2a3160,#10142a 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:56px 16px 20px;transition:opacity .9s}
@@ -269,6 +289,22 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 </style>
 </head>
 <body>
+<div id="splash" role="status" aria-live="polite" aria-label="まちマップを読み込んでいます"><i class="fl" style="left:8%;top:0;animation-delay:-1s"></i><i class="fl" style="left:22%;top:0;animation-delay:-4s"></i><i class="fl" style="left:37%;top:0;animation-delay:-2.5s"></i><i class="fl" style="left:51%;top:0;animation-delay:-5s"></i><i class="fl" style="left:64%;top:0;animation-delay:-0.5s"></i><i class="fl" style="left:78%;top:0;animation-delay:-3.5s"></i><i class="fl" style="left:91%;top:0;animation-delay:-2s"></i>
+ <div class="sl">まちマップ<small>南魚沼</small></div>
+ <div class="tr" aria-hidden="true"><div class="rl"><i></i></div><svg viewBox="0 0 72 24"><path d="M2,6 H44 Q60,6 70,18 Q71,21 68,21 H2 Z" fill="#fffdf7" stroke="#1f2340" stroke-width="1.6" stroke-linejoin="round"/><path d="M2,15 H64" stroke="#2f7de1" stroke-width="2.4"/><rect x="8" y="9" width="6" height="4" rx="1" fill="#1f2340"/><rect x="18" y="9" width="6" height="4" rx="1" fill="#1f2340"/><rect x="28" y="9" width="6" height="4" rx="1" fill="#1f2340"/><path d="M46,9 H53 Q58,10 61,14 H46 Z" fill="#1f2340"/></svg></div>
+ <div class="sm">まもなく南魚沼に到着します…</div>
+</div>
+<script src="cloud.js"></script>
+<script src="works.js"></script>
+<script>
+/* 最初の画面：読み込みが進むほど新幹線が右へ。地図に旗が出たら（来なくても7秒で）到着して消える */
+(function(){var sp=document.getElementById('splash'),bar=sp.querySelector('.rl i'),tr=sp.querySelector('svg'),sm=sp.querySelector('.sm'),p=0,t0=Date.now(),done=false,tm;
+ function set(v){p=Math.max(p,Math.min(100,v));bar.style.width=p+'%';tr.style.left=p+'%'}
+ set(8);tm=setInterval(function(){if(!done)set(p+(88-p)*.12)},250);
+ window.splashDone=function(){if(done)return;done=true;clearInterval(tm);var w=Math.max(0,1200-(Date.now()-t0));
+  setTimeout(function(){set(100);sm.textContent='浦佐に到着！';setTimeout(function(){sp.classList.add('out');setTimeout(function(){sp.remove()},700)},500)},w)};
+ setTimeout(window.splashDone,7000)})();
+</script>
 <svg id="map" role="img" aria-label="南魚沼のまちのマップ">
  <defs>
   <pattern id="furrow" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-30) rotate(26)"><rect width="8" height="8" fill="#c08d58"/><rect width="8" height="3" fill="#a8743f"/></pattern>
@@ -282,7 +318,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <div id="logo" class="pill">まちマップ<small>南魚沼</small></div>
  <div id="areas" class="pill" role="group" aria-label="エリアへ移動"></div>
  <button id="clubsBtn" class="pill btn" aria-label="クラブの一覧">クラブ</button>
- <div id="online" class="pill" title="いまこの街にいる人"><i></i><span id="onN">1</span> / 200人</div>
+ <div id="online" class="pill" title="いまこの街にいる人" aria-label="いまこの街にいる人"><i></i><span id="onN">1</span><span class="onCap"> / 200</span>人</div>
  <div id="clock" class="pill" title="南魚沼のいまの時刻"><span id="ckP">昼</span><b id="ckT">--:--</b></div>
  <div id="remind" role="status" aria-live="polite" hidden></div>
 </div>
@@ -333,8 +369,6 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <div id="tb" role="button" tabindex="0" aria-label="次へ"><div id="who"></div><div id="tx"></div><div id="tbForm"></div><span id="nextI" aria-hidden="true">▼</span></div>
 </div>
 <div id="flash"></div>
-<script src="cloud.js"></script>
-<script src="works.js"></script>
 <script>
 {
 const NX=36,NY=20,TW=64,TH=32,INK='#1f2340',CAP=200;
@@ -714,7 +748,7 @@ const pName=id=>{const p=PLACES.find(q=>q.id===id);return p?AREAS.find(a=>a.id==
 const aName=p=>AREAS.find(a=>a.id===p.area).name;
 const count=id=>Object.values(joins).filter(a=>Array.isArray(a)&&a.includes(id)).length;
 const mine=()=>uid&&Array.isArray(joins[uid])?joins[uid]:[];
-function renderFlags(){drawLabels();renderRemind();clubsBadge();
+function renderFlags(){window.splashDone?.();drawLabels();renderRemind();clubsBadge();
  const lvTxt=trial?[]:(window.machiLvup?.list||[]).filter(x=>Date.now()-(+x.at||0)<3600e3).slice(-3).reverse().map(x=>`🎉 ${String(x.nick||'だれか').slice(0,10)}さんがLv${+x.lv||2}になりました`);
  const ilOn=typeof ILLUM!=='undefined'&&Date.now()<+startOf(ILLUM)+DAY,ilTxt=lvTxt.concat(ilOn?[`六日町・六日町商店街：イルミネーション点灯（${md(ILLUM)}）`]:[]).concat(typeof ROADWORKS==='undefined'?[]:ROADWORKS.filter(r=>r.kind!=='arch'&&Date.now()<+startOf(r)+DAY).map(r=>`${AREAS.find(a=>a.id===r.area).name}・${r.name}：工事中（${md(r)}${r.word}）`));
  if($('#nowTxt'))$('#nowTxt').textContent=(events.filter(alive).length||ilTxt.length)?ilTxt.concat(events.filter(alive).map(e=>`${where(e)}：${e.club&&clubOf(e.club)?'【'+clubOf(e.club).name+'】':''}${e.title}${e.plot?`（${md(e)}オープン）`:''}`)).join('　／　'):'まだ何も動いていません。最初の旗を立てよう';
