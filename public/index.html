@@ -301,8 +301,8 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 (function(){var sp=document.getElementById('splash'),bar=sp.querySelector('.rl i'),tr=sp.querySelector('svg'),sm=sp.querySelector('.sm'),p=0,t0=Date.now(),done=false,tm;
  function set(v){p=Math.max(p,Math.min(100,v));bar.style.width=p+'%';tr.style.left=p+'%'}
  set(8);tm=setInterval(function(){if(!done)set(p+(88-p)*.12)},250);
- window.splashDone=function(){if(done)return;done=true;clearInterval(tm);var w=Math.max(0,1200-(Date.now()-t0));
-  setTimeout(function(){set(100);sm.textContent='浦佐に到着！';setTimeout(function(){sp.classList.add('out');setTimeout(function(){sp.remove()},700)},500)},w)};
+ window.splashDone=function(){if(done)return;done=true;clearInterval(tm);var w=Math.max(0,2500-(Date.now()-t0));/* 最低2.5秒は見せる（2026-12-07 社長：もう少し長く） */
+  setTimeout(function(){set(100);sm.textContent='浦佐に到着！';setTimeout(function(){sp.classList.add('out');setTimeout(function(){sp.remove()},700)},900)},w)};
  setTimeout(window.splashDone,7000)})();
 </script>
 <svg id="map" role="img" aria-label="南魚沼のまちのマップ">
