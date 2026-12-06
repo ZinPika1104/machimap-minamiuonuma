@@ -46,6 +46,13 @@ try {
   if (A.lastPts().total !== 3) throw new Error('抜けて入り直したら点が増えました');
   console.log('  ・ 抜けて入り直しても増えない：OK');
 
+  const fake = 'c-nai-' + aid + '_' + uA;
+  await A.must({ t: 'set', col: 'members', id: fake, v: { club: 'c-nai-' + aid, uid: uA, nick: 'たろう', col: '#ff4f8b', role: 'member', at: Date.now() } });
+  await A.must({ t: 'del', col: 'members', id: fake });
+  await sleep(300);
+  if (A.lastPts().total !== 3) throw new Error('ないクラブに入った形で点がつきました');
+  console.log('  ・ ないクラブでは点がつかない：OK');
+
   await A2.must({ t: 'acct-login', aid, pass: PASS });
   p = await A2.pts(3, '2台目でIDで入ったときの点');
   console.log('  ・ 2台目でも同じ点が届く：OK');

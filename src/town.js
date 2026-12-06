@@ -272,7 +272,8 @@ export class Town extends DurableObject {
   /** 書き込みに応じた点。クラブは書いた人ではなく、その記録の本人（承認されたとき申請者につく） */
   awardForWrite(writer, t, col, id, v, before) {
     if (t === 'del') return;
-    if (col === 'members' && v && IN_CLUB.includes(v.role) && typeof v.uid === 'string' && typeof v.club === 'string') this.award(v.uid, 'club', v.club);
+    if (col === 'members' && v && IN_CLUB.includes(v.role) && typeof v.uid === 'string' && typeof v.club === 'string'
+      && (FIXED_CLUB_IDS.includes(v.club) || this.getDoc('clubs', v.club))) this.award(v.uid, 'club', v.club); // あるクラブだけ（作り話のクラブで点を増やせないように）
     if (col === 'joins' && id === writer && Array.isArray(v?.ev)) {
       const had = new Set(Array.isArray(before?.ev) ? before.ev.map(String) : []);
       for (const e of v.ev) if (typeof e === 'string' && e.length <= 80 && !had.has(e)) this.award(writer, 'want', e);
@@ -286,7 +287,7 @@ export class Town extends DurableObject {
     const ins = (uid, reason, target, pts, at) => this.sql.exec('INSERT OR IGNORE INTO points (uid, reason, target, pts, at, note) VALUES (?, ?, ?, ?, ?, NULL)', uid, reason, target, pts, at);
     for (const a of this.sql.exec('SELECT uid, at FROM accounts').toArray()) {
       ins(a.uid, 'id', '', 1, a.at);
-      const mem = this.memberDocs(a.uid).map((d) => d.v).filter((m) => IN_CLUB.includes(m.role) && typeof m.club === 'string').sort((x, y) => (+x.at || 0) - (+y.at || 0));
+      const mem = this.memberDocs(a.uid).map((d) => d.v).filter((m) => IN_CLUB.includes(m.role) && typeof m.club === 'string' && (FIXED_CLUB_IDS.includes(m.club) || this.getDoc('clubs', m.club))).sort((x, y) => (+x.at || 0) - (+y.at || 0));
       mem.forEach((m, i) => ins(a.uid, 'club', m.club, i === 0 ? 2 : 1, +m.at || a.at));
       const j = this.getDoc('joins', a.uid);
       if (Array.isArray(j?.ev)) for (const e of new Set(j.ev.map(String))) if (e.length <= 80) ins(a.uid, 'want', e, 1, a.at);

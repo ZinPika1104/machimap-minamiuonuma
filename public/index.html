@@ -714,7 +714,7 @@ function yay(m){const el=$('#yay');el.querySelector('b').textContent=`🎉 レ�
 window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();checkTut()});
 /* 読書会チュートリアル：一度も読書会に入ったことがない人は、入るまで先に進めない（飛ばせない。2026-12-06 社長） */
 const TUT_CLUB='c-dokusho';
-function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')}
+function tutNeeded(){const m=window.machiPts?.last;return !trial&&!!window.machiAcct?.current()&&!!m&&!m.dokusho&&!inIntro&&!$('#setup').classList.contains('open')&&clubMembers(TUT_CLUB).length<CLUB_CAP} // 読書会が満員なら止めない（入れないまま閉じ込めないため）
 function checkTut(){const on=tutNeeded(),el=$('#tut');if(on===el.classList.contains('open'))return;el.classList.toggle('open',on);document.body.classList.toggle('tut',on);
  if(on){$('#tutT').textContent=`ようこそ、${prof?.nick||'ゲスト'}さん（Lv${window.machiPts.last.lv}）`;setTimeout(()=>$('#tutGo').focus(),50)}}
 function goDokusho(){const c=clubOf(TUT_CLUB);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
