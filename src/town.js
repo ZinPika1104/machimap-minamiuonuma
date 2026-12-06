@@ -315,13 +315,14 @@ export class Town extends DurableObject {
   ptsTotal(uid) {
     return this.sql.exec('SELECT COALESCE(SUM(pts), 0) AS n FROM points WHERE uid = ?', uid).one().n;
   }
-  /** 本人に送る自分の点（合計・レベル・読書会に入ったことがあるか・新しい順30件の内訳） */
+  /** 本人に送る自分の点（合計・レベル・読書会に入ったことがあるか・掲示板に書いたことがあるか・新しい順30件の内訳） */
   ptsMsg(uid, up = false) {
     const total = this.ptsTotal(uid);
     const dokusho = this.sql.exec("SELECT 1 FROM points WHERE uid = ? AND reason = 'club' AND target = ?", uid, DOKUSHO).toArray().length > 0;
+    const board = this.sql.exec("SELECT 1 FROM points WHERE uid = ? AND reason = 'board' LIMIT 1", uid).toArray().length > 0; // 掲示板に書いたことがあるか（チュートリアル用。2026-12-07）
     const items = this.sql.exec('SELECT reason, target, pts, at, note FROM points WHERE uid = ? ORDER BY at DESC, rowid DESC LIMIT 30', uid).toArray()
       .map((r) => ({ reason: r.reason, target: r.target, pts: r.pts, at: r.at, ...(r.note ? { note: r.note } : {}) }));
-    return { t: 'pts', total, ...levelOf(total), dokusho, items, ...(up ? { up: true } : {}) };
+    return { t: 'pts', total, ...levelOf(total), dokusho, board, items, ...(up ? { up: true } : {}) };
   }
   /** 点を記録して、その人の全部の機械に知らせる（名札のレベルも配り直す） */
   addPoints(uid, reason, target, pts, note = null, now = Date.now()) {
