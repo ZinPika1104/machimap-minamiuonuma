@@ -109,7 +109,6 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 #card h2{margin:0 0 4px;font-size:24px;font-weight:800}
 #card{max-height:calc(100vh - 32px);overflow:auto;position:relative}
 #setup{cursor:pointer}#card{cursor:auto}
-#setupX{position:sticky;top:0;float:right;margin:-8px -8px 0 8px;width:44px;height:44px;border-radius:50%;border:2.5px solid var(--ink);background:#fff;font-size:18px;font-weight:800;cursor:pointer;z-index:1}
 #acct,#pushBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
 #pushBox p,#pushBox ol{margin:0 0 8px;color:var(--sub)}
 #pushBox ol{padding-left:20px}
@@ -266,7 +265,6 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 
 <div id="setup" role="dialog" aria-modal="true" aria-labelledby="setupT">
  <div id="card">
-  <button type="button" id="setupX" aria-label="閉じて街に戻る">✕</button>
   <h2 id="setupT">まちに入る</h2>
   <p style="margin:0 0 12px;color:var(--sub);font-size:14px">ニックネームと色を決めてね。本名じゃなくてOK。</p>
   <form id="setupF"><input id="nick" maxlength="10" placeholder="ニックネーム" required aria-label="ニックネーム">
@@ -1100,10 +1098,9 @@ function endIntro(){if(!inIntro)return;inIntro=false;clearInterval(typing);typin
 $('#tb').addEventListener('click',e=>{if(e.target.closest('#tbForm'))return;next()});
 $('#skip').onclick=endIntro;
 addEventListener('keydown',e=>{if(!inIntro||e.target.closest?.('input,#tbForm'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();next()}});
-/* 名前と色の画面は、ふち（暗いところ）・✕・Escでも閉じて街に戻れる。中身は「この街に入る」と同じく保存する（2026-12-06 社長） */
+/* 名前と色の画面は、ふち（暗いところ）・Escでも閉じて街に戻れる。中身は「この街に入る」と同じく保存する（2026-12-06 社長） */
 function leaveSetup(){if(!$('#setup').classList.contains('open'))return;$('#setupF').requestSubmit()}
 $('#setup').addEventListener('click',e=>{if(e.target===e.currentTarget)leaveSetup()});
-$('#setupX').onclick=leaveSetup;
 addEventListener('keydown',e=>{if(e.key==='Escape')leaveSetup()});
 $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
 
