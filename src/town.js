@@ -1,6 +1,7 @@
 // 街の部屋：共有データ（SQLite）と、いま街にいる人（接続ごとに保持）
 import { DurableObject } from 'cloudflare:workers';
-import { COLS, checkWrite, makeLimiter } from './rules.js';
+import { COLS, checkWrite, makeLimiter, keyMatches } from './rules.js';
+import { checkTarget } from './board.js';
 import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
 import { allowedEndpoint, sendPush } from './webpush.js';
 import { noticeFor, quotaOk, dokushoNotice, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
@@ -35,6 +36,9 @@ export class Town extends DurableObject {
     // ポイント：同じ理由と対象の組み合わせは1回だけ。抜けても減らない
     this.sql.exec('CREATE TABLE IF NOT EXISTS points (uid TEXT NOT NULL, reason TEXT NOT NULL, target TEXT NOT NULL, pts INTEGER NOT NULL, at INTEGER NOT NULL, note TEXT, PRIMARY KEY (uid, reason, target))');
     this.backfillPoints();
+    // 掲示板：入場券（ID作成・ログインで配る。掲示板の操作で本人を確かめる）とリアクション
+    try { this.sql.exec('ALTER TABLE accounts ADD COLUMN tok TEXT'); } catch { /* もうある */ }
+    this.sql.exec('CREATE TABLE IF NOT EXISTS board_reacts (uid TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, kind, target))');
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -109,6 +113,17 @@ export class Town extends DurableObject {
       switch (m.t) {
         case 'hello':
           if (typeof m.uid === 'string' && m.uid.length <= 80) att.uid = m.uid;
+          att.ok = false;
+          {
+            const row = typeof m.aid === 'string' ? this.sql.exec('SELECT tok FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray()[0] : null;
+            if (row?.tok) att.ok = typeof m.tok === 'string' && keyMatches(m.tok, row.tok);
+            else if (row) { // 入場券ができる前からIDで入っている機械：一度だけ配る
+              const tok = this.newTok();
+              this.sql.exec('UPDATE accounts SET tok = ? WHERE aid = ?', tok, m.aid);
+              this.safeSend(ws, { t: 'tok', tok });
+              att.ok = true;
+            }
+          }
           ws.serializeAttachment(att);
           // 消されたIDで入ったままの機械には、ぬけてもらう
           if (typeof m.aid === 'string' && !this.sql.exec('SELECT 1 FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray().length) this.safeSend(ws, { t: 'acct-gone' });
@@ -144,6 +159,13 @@ export class Town extends DurableObject {
           return await this.account(ws, att, m, reply, fail);
         case 'push-sub': case 'push-unsub':
           return this.pushSub(ws, att, m, reply, fail);
+        case 'board-sub':
+          att.board = true;
+          ws.serializeAttachment(att);
+          this.safeSend(ws, this.boardMsg(att.uid));
+          return;
+        case 'board-react':
+          return this.boardReact(ws, att, m, reply, fail);
         default:
           return;
       }
@@ -334,6 +356,41 @@ export class Town extends DurableObject {
     this.sql.exec("INSERT INTO kv (k, v) VALUES ('pts_backfill_v1', ?)", String(Date.now()));
   }
 
+  // ---- 掲示板（浦佐の広場） ----
+  newTok() {
+    return crypto.randomUUID().replace(/-/g, ''); // 32文字
+  }
+  /** その人に送る掲示板の中身。本人の番号は入れず、「自分の投稿か・自分が押したか」だけ付ける */
+  boardMsg(uid) {
+    const tano = {};
+    for (const r of this.sql.exec("SELECT target, COUNT(*) AS n, MAX(uid = ?) AS me FROM board_reacts WHERE kind = 'tanoshimi' GROUP BY target", uid).toArray()) {
+      tano[r.target] = { n: r.n, me: !!r.me };
+    }
+    return { t: 'board', posts: [], tano };
+  }
+  broadcastBoard() {
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (a?.board) this.safeSend(ws, this.boardMsg(a.uid));
+    }
+  }
+  /** 掲示板の操作は、入場券で確かめた接続だけ */
+  boardOk(ws, att, fail) {
+    if (!this.lim(ws).write()) { fail('操作が多すぎます。少し待ってください'); return false; }
+    if (!att.ok || !this.hasAcct(att.uid)) { fail('IDで入り直してから使えます'); return false; }
+    return true;
+  }
+  boardReact(ws, att, m, reply, fail) {
+    if (!this.boardOk(ws, att, fail)) return;
+    const err = checkTarget(m.kind, m.target);
+    if (err) return fail(err);
+    if (m.kind === 'wakaru') return fail('目安箱はもうすぐ使えるようになります'); // 第2弾で投稿があるときだけ通す
+    if (m.on) this.sql.exec('INSERT OR IGNORE INTO board_reacts (uid, kind, target, at) VALUES (?, ?, ?, ?)', att.uid, m.kind, m.target, Date.now());
+    else this.sql.exec('DELETE FROM board_reacts WHERE uid = ? AND kind = ? AND target = ?', att.uid, m.kind, m.target);
+    reply({ t: 'ok' });
+    this.broadcastBoard();
+  }
+
   // ---- いま街にいる人 ----
   schedulePeers() {
     if (this.peersTimer) return;
@@ -376,9 +433,11 @@ export class Town extends DurableObject {
       if (had) return fail(`この機械はもうIDを作っています（ID：${had.aid}）`);
       if (this.sql.exec('SELECT 1 FROM accounts WHERE aid = ?', a.aid).toArray().length) return fail('このIDはもう使われています');
       if (this.sql.exec('SELECT COUNT(*) AS n FROM accounts').one().n >= MAX_ACCTS) return fail('これ以上は登録できません');
-      const rec = await hashPass(m.pass);
-      this.sql.exec('INSERT INTO accounts (aid, uid, rec, prof, at) VALUES (?, ?, ?, ?, ?)', a.aid, att.uid, JSON.stringify(rec), JSON.stringify(this.cleanProf(m.prof)), Date.now());
-      reply({ t: 'ok', aid: a.aid });
+      const rec = await hashPass(m.pass), tok = this.newTok();
+      this.sql.exec('INSERT INTO accounts (aid, uid, rec, prof, at, tok) VALUES (?, ?, ?, ?, ?, ?)', a.aid, att.uid, JSON.stringify(rec), JSON.stringify(this.cleanProf(m.prof)), Date.now(), tok);
+      att.ok = true;
+      ws.serializeAttachment(att);
+      reply({ t: 'ok', aid: a.aid, tok });
       this.award(att.uid, 'id', '');
       return;
     }
@@ -394,15 +453,18 @@ export class Town extends DurableObject {
     const now = Date.now();
     this.sql.exec('DELETE FROM acct_fail WHERE at < ?', now - FAIL_WINDOW);
     if (this.sql.exec('SELECT COUNT(*) AS n FROM acct_fail WHERE aid = ?', a.aid).one().n >= FAIL_MAX) return fail('間違いが続いたので、10分ほど待ってからもう一度どうぞ');
-    const row = this.sql.exec('SELECT uid, rec, prof FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+    const row = this.sql.exec('SELECT uid, rec, prof, tok FROM accounts WHERE aid = ?', a.aid).toArray()[0];
     if (!row || !(await verifyPass(m.pass, JSON.parse(row.rec)))) {
       this.sql.exec('INSERT INTO acct_fail (aid, at) VALUES (?, ?)', a.aid, now);
       return fail('IDかあいことばが違います');
     }
+    let tok = row.tok;
+    if (!tok) { tok = this.newTok(); this.sql.exec('UPDATE accounts SET tok = ? WHERE aid = ?', tok, a.aid); }
     att.uid = row.uid;
+    att.ok = true;
     ws.serializeAttachment(att);
     this.schedulePeers();
-    reply({ t: 'ok', aid: a.aid, uid: row.uid, prof: row.prof ? JSON.parse(row.prof) : null });
+    reply({ t: 'ok', aid: a.aid, uid: row.uid, prof: row.prof ? JSON.parse(row.prof) : null, tok });
     this.safeSend(ws, this.ptsMsg(row.uid));
   }
   /** IDを消す。入っていたクラブと「行きたい」の記録・通知の登録も消し、入っている機械にはぬけてもらう */
@@ -416,6 +478,8 @@ export class Town extends DurableObject {
     this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', aid);
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM points WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM board_reacts WHERE uid = ?', uid);
+    this.broadcastBoard();
     const ups = this.recentLvups();
     if (ups.some((x) => x.uid === uid)) { // 消したIDのレベルアップは流れる欄からも消す
       this.saveLvups(ups.filter((x) => x.uid !== uid));

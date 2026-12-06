@@ -191,4 +191,52 @@ describe('cloud.js', () => {
     expect(got).toEqual(['lvups:1', 'lvup:みく']);
     expect(window.machiLvup.list.map((x) => x.nick)).toEqual(['はな', 'みく']);
   });
+  it('IDを作る・入るの返事の入場券（tok）を覚え、次の hello で送る', async () => {
+    const { acct, store, ws } = await load();
+    ws().open();
+    const p = acct.make('Taro_01', 'yukiguni-2026', { nick: 'たろう' });
+    const sent = JSON.parse(ws().sent.at(-1));
+    ws().msg({ t: 'ok', rid: sent.rid, aid: 'taro_01', tok: 'T'.repeat(32) });
+    await p;
+    expect(store.get('machi-tok')).toBe('T'.repeat(32));
+    const q = acct.login('taro_01', 'yukiguni-2026');
+    const s2 = JSON.parse(ws().sent.at(-1));
+    ws().msg({ t: 'ok', rid: s2.rid, aid: 'taro_01', uid: 'U-ACCOUNT', tok: 'K'.repeat(32) });
+    await q;
+    expect(store.get('machi-tok')).toBe('K'.repeat(32));
+    ws().close(); await vi.advanceTimersByTimeAsync(1100); ws().open();
+    expect(JSON.parse(ws().sent[0])).toMatchObject({ t: 'hello', aid: 'taro_01', tok: 'K'.repeat(32) });
+  });
+  it('部屋から入場券（tok）が届いたら覚える。ぬけたら忘れる', async () => {
+    const { acct, store, ws } = await load();
+    store.set('machi-aid', 'taro_01');
+    ws().open();
+    ws().msg({ t: 'tok', tok: 'Z'.repeat(32) });
+    expect(store.get('machi-tok')).toBe('Z'.repeat(32));
+    acct.logout();
+    expect(store.has('machi-tok')).toBe(false);
+  });
+  it('掲示板：sub で board-sub を送り、つなぎ直しで送り直し、届いた board を渡す', async () => {
+    const { ws } = await load();
+    ws().open();
+    const got = [];
+    const off = window.machiBoard.sub((m) => got.push(m));
+    expect(ws().types()).toContain('board-sub');
+    ws().msg({ t: 'board', posts: [], tano: { 'rw:shinkansen': { n: 1, me: true } } });
+    expect(got.at(-1).tano['rw:shinkansen'].n).toBe(1);
+    ws().close(); await vi.advanceTimersByTimeAsync(1100); ws().open();
+    expect(ws().types()).toContain('board-sub');
+    off();
+    ws().msg({ t: 'board', posts: [], tano: {} });
+    expect(got.length).toBe(1);
+  });
+  it('掲示板：楽しみを押すと board-react を送り、返事で終わる', async () => {
+    const { ws } = await load();
+    ws().open();
+    const p = window.machiBoard.react('tanoshimi', 'rw:shinkansen', true);
+    const sent = JSON.parse(ws().sent.at(-1));
+    expect(sent).toMatchObject({ t: 'board-react', kind: 'tanoshimi', target: 'rw:shinkansen', on: true });
+    ws().msg({ t: 'ok', rid: sent.rid });
+    await p;
+  });
 });

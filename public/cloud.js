@@ -20,6 +20,8 @@
   const subs = new Map();           // col -> Set(cb)
   const cache = new Map();          // col -> 最新の docs
   const peerCbs = new Set();
+  const boardCbs = new Set();      // 掲示板を見ている画面
+  let boardLast = null;
 
   function raw(m) {
     const s = JSON.stringify(m);
@@ -63,9 +65,10 @@
         if (now - lastSeen >= STALE_AFTER) { try { ws.close(); } catch { /* 閉じ済み */ } return; }
         if (now - pingAt >= PING_EVERY) { pingAt = now; try { ws.send('ping'); } catch { /* 閉じ済み */ } }
       }, 5000);
-      let aid = null; try { aid = localStorage.getItem('machi-aid'); } catch { /* 読めない */ }
-      ws.send(JSON.stringify({ t: 'hello', uid, ...(aid ? { aid } : {}) }));
+      let aid = null, tok = null; try { aid = localStorage.getItem('machi-aid'); tok = localStorage.getItem('machi-tok'); } catch { /* 読めない */ }
+      ws.send(JSON.stringify({ t: 'hello', uid, ...(aid ? { aid } : {}), ...(aid && tok ? { tok } : {}) }));
       for (const col of subs.keys()) ws.send(JSON.stringify({ t: 'sub', col }));
+      if (boardCbs.size) ws.send(JSON.stringify({ t: 'board-sub' }));
       syncPush(); // 通知を受け取っている機械は、いまの本人の番号で登録し直す
       if (lastPres) { presSentAt = Date.now(); ws.send(JSON.stringify({ t: 'pres', p: lastPres })); }
       while (queue.length) ws.send(queue.shift());
@@ -86,6 +89,11 @@
         if (m.t === 'lvups') lvBox.list = Array.isArray(m.list) ? m.list.slice(-3) : [];
         else lvBox.list = lvBox.list.concat({ nick: m.nick, lv: m.lv, at: m.at }).slice(-3);
         for (const cb of lvCbs) { try { cb(m); } catch (err) { console.error(err); } }
+      } else if (m.t === 'tok') { // 入場券（掲示板で本人を確かめるもの）
+        if (typeof m.tok === 'string') { try { localStorage.setItem('machi-tok', m.tok); } catch { /* 保存できない */ } }
+      } else if (m.t === 'board') { // 掲示板（目安箱と工事中の楽しみ）
+        boardLast = m;
+        for (const cb of boardCbs) { try { cb(m); } catch (err) { console.error(err); } }
       } else if (m.t === 'acct-gone') { // 運営がこのIDを消した
         window.machiAcct?.logout();
       } else if ((m.t === 'ok' || m.t === 'err') && pending.has(m.rid)) {
@@ -158,12 +166,14 @@
     async make(aid, pass, prof) {
       const m = await request({ t: 'acct-make', aid, pass, prof });
       ls.set('machi-aid', m.aid);
+      if (m.tok) ls.set('machi-tok', m.tok);
       return m.aid;
     },
     async login(aid, pass) {
       const m = await request({ t: 'acct-login', aid, pass });
       ls.set('machi-uid', m.uid);
       ls.set('machi-aid', m.aid);
+      if (m.tok) ls.set('machi-tok', m.tok);
       if (m.prof?.nick) ls.set('machi-prof', JSON.stringify(m.prof));
       location.reload();
       return m.aid;
@@ -172,15 +182,30 @@
     async remove(aid, pass) {
       await request({ t: 'acct-del', aid, pass });
       ls.del('machi-aid');
+      ls.del('machi-tok');
       ls.set('machi-uid', crypto.randomUUID());
       location.reload();
     },
     saveProf: (prof) => (ls.get('machi-aid') ? request({ t: 'acct-prof', prof }).catch(() => {}) : Promise.resolve()),
     logout() {
       ls.del('machi-aid');
+      ls.del('machi-tok');
       ls.set('machi-uid', crypto.randomUUID());
       location.reload();
     },
+  };
+  // 掲示板（浦佐の広場）：目安箱と工事中の「楽しみ」
+  window.machiBoard = {
+    sub(cb) {
+      if (!boardCbs.size && ready) raw({ t: 'board-sub' });
+      boardCbs.add(cb);
+      if (boardLast) setTimeout(() => { if (boardCbs.has(cb)) cb(boardLast); });
+      return () => boardCbs.delete(cb);
+    },
+    react: (kind, target, on) => request({ t: 'board-react', kind, target, on: !!on }),
+    post: (text) => request({ t: 'board-post', text }).then((m) => m.id),
+    del: (id) => request({ t: 'board-del', id }),
+    report: (id) => request({ t: 'board-report', id }),
   };
   // 通知（新しい予定が立ったら知らせる）。iPhone・iPad はホーム画面から開いたときだけ使える
   const nav = typeof navigator === 'object' ? navigator : {};
