@@ -181,4 +181,14 @@ describe('cloud.js', () => {
     expect(peers[0].lv).toBe(2);
     expect(peers[1].lv).toBe(undefined);
   });
+  it('レベルアップの知らせ（lvup・lvups）を覚えて、知らせる先に渡す', async () => {
+    const { ws } = await load();
+    const got = [];
+    window.machiLvup.on((ev) => got.push(ev.t + ':' + (ev.nick || ev.list.length)));
+    ws().open();
+    ws().msg({ t: 'lvups', list: [{ nick: 'はな', lv: 2, at: 1 }] });
+    ws().msg({ t: 'lvup', nick: 'みく', lv: 3, at: 2, peers: ['p9'] });
+    expect(got).toEqual(['lvups:1', 'lvup:みく']);
+    expect(window.machiLvup.list.map((x) => x.nick)).toEqual(['はな', 'みく']);
+  });
 });

@@ -48,6 +48,9 @@
   const ptsCbs = new Set();
   const ptsBox = { last: null, on(cb) { ptsCbs.add(cb); return () => ptsCbs.delete(cb); } };
   window.machiPts = ptsBox;
+  const lvCbs = new Set();
+  const lvBox = { list: [], on(cb) { lvCbs.add(cb); return () => lvCbs.delete(cb); } };
+  window.machiLvup = lvBox;
   function connect() {
     clearTimeout(retryTimer); retryTimer = null;
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -79,6 +82,10 @@
       } else if (m.t === 'pts') { // 自分の点とレベル
         ptsBox.last = m;
         for (const cb of ptsCbs) { try { cb(m); } catch (err) { console.error(err); } }
+      } else if (m.t === 'lvups' || m.t === 'lvup') { // 街のだれかのレベルアップ（流れる欄・お祝い）
+        if (m.t === 'lvups') lvBox.list = Array.isArray(m.list) ? m.list.slice(-3) : [];
+        else lvBox.list = lvBox.list.concat({ nick: m.nick, lv: m.lv, at: m.at }).slice(-3);
+        for (const cb of lvCbs) { try { cb(m); } catch (err) { console.error(err); } }
       } else if (m.t === 'acct-gone') { // 運営がこのIDを消した
         window.machiAcct?.logout();
       } else if ((m.t === 'ok' || m.t === 'err') && pending.has(m.rid)) {

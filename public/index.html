@@ -138,7 +138,14 @@ body.tut:has(#panel.open) #tutCard{display:none}
 body.tut #pb .join{animation:tutPulse 1s ease-in-out infinite}
 @keyframes tutPulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px #8b5cf655}}
 #yay{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#ffc93c;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 28px;text-align:center;font-weight:800;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
-#yay.show{opacity:1;transform:translate(-50%,-50%) scale(1)}#yay b{display:block;font-size:26px;color:var(--ink)}#yay span{font-size:14px;color:#5b4a00}
+#yay.show{opacity:1;transform:translate(-50%,-50%) scale(1)}#yay i{display:block;font-style:normal;font-size:30px;letter-spacing:.06em;color:var(--ink)}#yay b{display:block;font-size:20px;color:var(--ink)}#yay span{font-size:14px;color:#5b4a00}
+#lvFx{position:fixed;inset:0;pointer-events:none;z-index:39;overflow:hidden}
+.pillar{position:absolute;width:76px;margin-left:-38px;background:linear-gradient(#fff7d600,#ffe58ad9 45%,#fff3b3);border-radius:38px 38px 6px 6px;transform-origin:bottom;animation:pillar 1.7s ease-out forwards}
+.pillar.sm{width:46px;margin-left:-23px;animation-duration:1.3s}
+@keyframes pillar{0%{transform:scaleY(0);opacity:.95}35%{transform:scaleY(1);opacity:.95}100%{transform:scaleY(1);opacity:0}}
+.cf{position:absolute;top:-16px;width:8px;height:13px;border-radius:2px}
+#now.lvFlash{animation:lvFlash 1.2s ease-out 2}
+@keyframes lvFlash{30%{background:#ffc93c}}
 #cols{display:flex;gap:8px;flex-wrap:wrap}
 #cols button{width:44px;height:44px;border-radius:50%;border:2.5px solid var(--ink);cursor:pointer}
 #cols button[aria-pressed=true]{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
@@ -247,7 +254,8 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 </div>
 
 <div id="tut" role="dialog" aria-modal="true" aria-labelledby="tutT"><div id="tutCard"><h2 id="tutT"></h2><p>まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。</p><button type="button" id="tutGo">📖 読書会を見る</button></div></div>
-<div id="yay" role="status" aria-live="polite"><b></b><span></span></div>
+<div id="lvFx" aria-hidden="true"></div>
+<div id="yay" role="status" aria-live="polite"><i>LEVEL UP!</i><b></b><span></span></div>
 <div id="trial" class="pill">お試しモード：あなたの画面の中だけで動きます（保存されません）</div>
 <aside id="panel" aria-live="polite">
  <div id="ph"><h2 id="pTitle"></h2><p id="pSub"></p><button id="close" aria-label="閉じる">✕</button></div>
@@ -554,7 +562,8 @@ function avatarSVG(a){const npc=a.kind==='npc',mine=a.kind==='me',lv=a.lv>0?`Lv$
  `<circle cx="-4" cy="-25" r="1.6" fill="${INK}"/><circle cx="4" cy="-25" r="1.6" fill="${INK}"/>`+
  `<rect x="${-nw/2}" y="5" width="${nw}" height="20" rx="10" fill="${mine?'#ffc93c':npc?'#eceaf2':'#fff'}" stroke="${INK}" stroke-width="1.6"/>`+
  `<text y="19" font-size="11.5" text-anchor="middle" fill="${npc?'#5b6079':INK}">${nm}</text>`;
- if(a.msg&&Date.now()-a.mt<9000){const m=a.msg.length>16?[a.msg.slice(0,16),a.msg.slice(16,32)]:[a.msg];const bw=Math.max(...m.map(t=>t.length))*12+20,bh=m.length*16+12;
+ if(a.cheer&&Date.now()-a.ct<CHEER_MS){const w=a.cheer.length*12+16;s+=`<g transform="translate(0,-62)"><rect x="${-w/2}" y="0" width="${w}" height="20" rx="10" fill="#ff4f8b" stroke="${INK}" stroke-width="1.4"/><text y="14.5" font-size="11.5" font-weight="800" text-anchor="middle" fill="#fff">${esc(a.cheer)}</text></g>`}
+ else if(a.msg&&Date.now()-a.mt<9000){const m=a.msg.length>16?[a.msg.slice(0,16),a.msg.slice(16,32)]:[a.msg];const bw=Math.max(...m.map(t=>t.length))*12+20,bh=m.length*16+12;
   s+=`<g transform="translate(0,${-46-bh})"><rect x="${-bw/2}" y="0" width="${bw}" height="${bh}" rx="10" fill="#fff" stroke="${INK}" stroke-width="1.6"/><path d="M-5,${bh-1} L0,${bh+7} L5,${bh-1}" fill="#fff" stroke="${INK}" stroke-width="1.6"/>`+
   m.map((t,i)=>`<text y="${20+i*16}" font-size="12" text-anchor="middle" fill="${INK}">${esc(t)}</text>`).join('')+`</g>`}
  return s}
@@ -573,9 +582,9 @@ function tick(dt){const now=Date.now();
   if(now>n.next){const p=PLACES[Math.floor(Math.random()*PLACES.length)];n.tx=p.x+p.w/2+(Math.random()-.5);n.ty=p.y+p.d+.5+Math.random()*.4;n.next=now+6000+Math.random()*9000;if(Math.random()<.45){n.msg=LINES[Math.floor(Math.random()*LINES.length)];n.mt=now}}
   step(n,1.2);upsert(k,{kind:'npc',nick:n.nick,col:n.col,x:n.x,y:n.y,tx:n.tx,ty:n.ty,msg:n.msg,mt:n.mt})});
  for(const [k,a] of people){if(a.kind==='peer')step(a,2.6);
-  const mv=Math.hypot(a.x-(a.px??a.x),a.y-(a.py??a.y))>.0005;a.px=a.x;a.py=a.y;const bob=mv&&!still?-Math.abs(Math.sin(now/85))*3:0;
+  const mv=Math.hypot(a.x-(a.px??a.x),a.y-(a.py??a.y))>.0005;a.px=a.x;a.py=a.y;const bob=(mv&&!still?-Math.abs(Math.sin(now/85))*3:0)+jumpY(a,now);
   const [sx,sy]=P(a.x,a.y);a.el.setAttribute('transform',`translate(${sx.toFixed(1)},${(sy+bob).toFixed(1)})`);
-  const sig=a.nick+a.col+(a.lv||'')+(a.msg&&now-a.mt<9000?a.msg+a.mt:'');if(sig!==a.sig){a.sig=sig;a.el.innerHTML=avatarSVG(a)}}
+  const sig=a.nick+a.col+(a.lv||'')+(a.cheer&&now-a.ct<CHEER_MS?a.cheer+a.ct:'')+(a.msg&&now-a.mt<9000?a.msg+a.mt:'');if(sig!==a.sig){a.sig=sig;a.el.innerHTML=avatarSVG(a)}}
  flakes.forEach(f=>{f.y+=f.v*dt;f.x+=Math.sin(now/1300+f.r)*.0006;if(f.y>1)f.y=0})}
 /* ---------- 昼と夜（南魚沼の本当の時刻と太陽の高さで、24時間ずっと変わる） ---------- */
 // 確認用：URLの最後に ?jikan=21:00 をつけると、その時刻の見た目になる（ふだんは今の時刻）
@@ -614,8 +623,9 @@ const aName=p=>AREAS.find(a=>a.id===p.area).name;
 const count=id=>Object.values(joins).filter(a=>Array.isArray(a)&&a.includes(id)).length;
 const mine=()=>uid&&Array.isArray(joins[uid])?joins[uid]:[];
 function renderFlags(){drawLabels();renderRemind();
- const ilOn=typeof ILLUM!=='undefined'&&Date.now()<+startOf(ILLUM)+DAY,ilTxt=ilOn?[`六日町・六日町商店街：イルミネーション点灯（${md(ILLUM)}）`]:[];
- $('#nowN').textContent=events.filter(alive).length+ilTxt.length;
+ const lvTxt=trial?[]:(window.machiLvup?.list||[]).filter(x=>Date.now()-(+x.at||0)<3600e3).slice(-3).reverse().map(x=>`🎉 ${String(x.nick||'だれか').slice(0,10)}さんがLv${+x.lv||2}になりました`);
+ const ilOn=typeof ILLUM!=='undefined'&&Date.now()<+startOf(ILLUM)+DAY,ilTxt=lvTxt.concat(ilOn?[`六日町・六日町商店街：イルミネーション点灯（${md(ILLUM)}）`]:[]);
+ $('#nowN').textContent=events.filter(alive).length+ilTxt.length-lvTxt.length; // レベルアップのお知らせは件数に数えない
  $('#nowTxt').textContent=(events.filter(alive).length||ilTxt.length)?ilTxt.concat(events.filter(alive).map(e=>`${where(e)}：${e.club&&clubOf(e.club)?'【'+clubOf(e.club).name+'】':''}${e.title}${e.plot?`（${md(e)}オープン）`:''}`)).join('　／　'):'まだ何も動いていません。最初の旗を立てよう';
  renderSites();if(openId)openId==='_all'?openAll():openId==='_clubs'?openClubs():openId.startsWith('club:')?openClub(clubs.find(c=>'club:'+c.id===openId),true):openId.startsWith('plot:')?openPlot(PLOTS.find(p=>'plot:'+p.id===openId),true):openPlace(PLACES.find(p=>p.id===openId),true)}
 function evHTML(e){const on=mine().includes(e.id),c=count(e.id);
@@ -710,7 +720,22 @@ function renderLv(){const el=$('#lvBox'),m=window.machiPts?.last;if(trial||!m||!
  const span=Math.max(1,m.next-m.cur),pc=Math.max(0,Math.min(100,(m.total-m.cur)/span*100));
  el.innerHTML=`<h3 id="lvT" style="margin:0 0 4px;font-size:16px">⭐ レベル</h3><p><span class="lvBig">Lv${m.lv}</span>　${m.total}点</p><div class="lvBar" role="img" aria-label="次のレベルまで${Math.round(pc)}%"><i style="width:${pc}%"></i></div><p>あと<b>${m.next-m.total}点</b>でLv${m.lv+1}</p>`+
  (m.items?.length?`<details><summary>もらったポイント</summary><ul>${m.items.map(i=>{const d=new Date(+i.at);return `<li><span>${esc((PT_WHY[i.reason]||(()=>'その他'))(i.target,i.note))}</span><span>${d.getMonth()+1}/${d.getDate()}</span><b>${i.pts>0?'+':''}${+i.pts}</b></li>`}).join('')}</ul></details>`:'')}
-function yay(m){const el=$('#yay');el.querySelector('b').textContent=`🎉 レベル${m.lv}になった！`;el.querySelector('span').textContent=`いま ${m.total}点`;el.classList.add('show');clearTimeout(yay.t);yay.t=setTimeout(()=>el.classList.remove('show'),2500)}
+/* レベルアップの演出（2026-12-06 社長：A 光の柱と紙ふぶき＋C 街のみんなが気づく） */
+const CHEER_MS=1900,JUMP_MS=950,calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function jumpY(a,now){if(!a.jt)return 0;const t=(now-a.jt)/JUMP_MS;if(t<0||t>=1)return 0;return -Math.abs(Math.sin(t*Math.PI*2))*30*(1-t)}
+function pillarAt(a,small){if(calm||!a?.el)return;const r=a.el.getBoundingClientRect();if(!r.width)return;const h=small?150:230,p=document.createElement('div');p.className='pillar'+(small?' sm':'');
+ p.style.left=(r.left+r.width/2)+'px';p.style.top=(r.bottom-h-6)+'px';p.style.height=h+'px';$('#lvFx').appendChild(p);setTimeout(()=>p.remove(),1900)}
+function confetti(){if(calm)return;const cols=['#ff4f8b','#ffc93c','#3fa7ff','#2ec27e','#8b5cf6'],fx=$('#lvFx');
+ for(let i=0;i<40;i++){const c=document.createElement('div');c.className='cf';c.style.left=Math.random()*100+'%';c.style.background=cols[i%cols.length];fx.appendChild(c);
+  const a=c.animate([{transform:'translateY(0) rotate(0)'},{transform:`translate(${(Math.random()-.5)*120}px,${innerHeight+40}px) rotate(${Math.random()*900}deg)`}],{duration:1700+Math.random()*1300,delay:250+Math.random()*600,easing:'cubic-bezier(.3,.1,.6,1)'});a.onfinish=()=>c.remove()}}
+function cheerAround(a,n=3){if(!a)return;const near=[...people.values()].filter(b=>b!==a&&b.kind!=='me'&&Math.hypot(b.x-a.x,b.y-a.y)<7).sort((x,y)=>Math.hypot(x.x-a.x,x.y-a.y)-Math.hypot(y.x-a.x,y.y-a.y)).slice(0,n);
+ const W=['ぱちぱち','おめでとう','すごい！'],now=Date.now();near.forEach((b,i)=>setTimeout(()=>{b.cheer=W[i%W.length];b.ct=Date.now();b.jt=Date.now()},500+i*220))}
+function yay(m){const me_=people.get('me');if(me_)me_.jt=Date.now()+150;pillarAt(me_,false);confetti();cheerAround(me_);
+ const el=$('#yay');el.querySelector('b').textContent=`レベル${m.lv}になった！`;el.querySelector('span').textContent=`いま ${m.total}点`;setTimeout(()=>el.classList.add('show'),300);clearTimeout(yay.t);yay.t=setTimeout(()=>el.classList.remove('show'),2900)}
+/* 街のだれかがレベルアップしたとき：その人がジャンプして小さな光、上の流れる欄にお知らせ */
+window.machiLvup?.on(ev=>{renderFlags();if(ev.t!=='lvup'||trial)return;
+ for(const pid of ev.peers||[]){const a=people.get('p'+pid);if(a){a.jt=Date.now();pillarAt(a,true);cheerAround(a,2)}}
+ const b=$('#now');b.classList.remove('lvFlash');void b.offsetWidth;b.classList.add('lvFlash')});
 window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();checkTut()});
 /* 読書会チュートリアル：一度も読書会に入ったことがない人は、入るまで先に進めない（飛ばせない。2026-12-06 社長） */
 const TUT_CLUB='c-dokusho';
