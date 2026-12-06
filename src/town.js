@@ -2,11 +2,16 @@
 import { DurableObject } from 'cloudflare:workers';
 import { COLS, checkWrite, makeLimiter } from './rules.js';
 import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
+import { allowedEndpoint, sendPush } from './webpush.js';
+import { noticeFor, quotaOk, TOWN_MS } from './notify.js';
 
 const MAX_CONN = 220;
 const PEERS_EVERY = 200; // ms
 const MAX_PRES_BYTES = 2000;
 const MAX_ACCTS = 3000;
+const MAX_PUSH_SUBS = 3000;
+const PUSH_BATCH = 10; // 1回のタイマーで送る台数（無料プランの上限に合わせて小さく区切る）
+const PUSH_SUBJECT = 'https://machimap-minamiuonuma.otayuki1104.workers.dev';
 const FAIL_MAX = 5, FAIL_WINDOW = 10 * 60_000; // 同じIDで間違えられるのは10分に5回まで
 
 export class Town extends DurableObject {
@@ -17,6 +22,11 @@ export class Town extends DurableObject {
     // アカウント：ID・本人の番号・あいことば（元に戻せない形）・名前と色
     this.sql.exec('CREATE TABLE IF NOT EXISTS accounts (aid TEXT PRIMARY KEY, uid TEXT NOT NULL UNIQUE, rec TEXT NOT NULL, prof TEXT, at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS acct_fail (aid TEXT NOT NULL, at INTEGER NOT NULL)');
+    // 通知：受け取る機械・出した記録・送信待ち・設定（一時停止）
+    this.sql.exec('CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS push_log (uid TEXT NOT NULL, at INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS push_queue (n INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL, payload TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -117,6 +127,8 @@ export class Town extends DurableObject {
           return this.write(ws, m, reply, fail);
         case 'acct-make': case 'acct-login': case 'acct-prof':
           return await this.account(ws, att, m, reply, fail);
+        case 'push-sub': case 'push-unsub':
+          return this.pushSub(ws, att, m, reply, fail);
         default:
           return;
       }
@@ -147,7 +159,64 @@ export class Town extends DurableObject {
     if (m.t !== 'update' && !this.getDoc(col, id) && this.count(col) >= COLS[col]) return fail('これ以上は登録できません');
     this.put(col, id, v);
     this.broadcastSnap(col);
+    if (m.t === 'add' && col === 'events') {
+      try { this.queueNotice(v, ws.deserializeAttachment()?.uid || ''); } catch { /* 通知に失敗しても予定は保存済み */ }
+    }
     return reply({ t: 'ok', id });
+  }
+
+  // ---- 通知 ----
+  pushSub(ws, att, m, reply, fail) {
+    if (!this.lim(ws).write()) return fail('操作が多すぎます。少し待ってください');
+    if (m.t === 'push-unsub') {
+      if (typeof m.endpoint === 'string') this.sql.exec('DELETE FROM push_subs WHERE endpoint = ?', m.endpoint);
+      return reply({ t: 'ok' });
+    }
+    const sub = m.sub;
+    const ep = sub?.endpoint, p = sub?.keys?.p256dh, a = sub?.keys?.auth;
+    if (!allowedEndpoint(ep)) return fail('この通知の送り先は使えません');
+    if (typeof p !== 'string' || !/^[A-Za-z0-9_-]{80,100}$/.test(p) || typeof a !== 'string' || !/^[A-Za-z0-9_-]{16,32}$/.test(a)) return fail('通知の鍵が正しくありません');
+    if (!att.uid) return fail('つながり直してからもう一度どうぞ');
+    const had = this.sql.exec('SELECT 1 FROM push_subs WHERE endpoint = ?', ep).toArray().length;
+    if (!had && this.sql.exec('SELECT COUNT(*) AS n FROM push_subs').one().n >= MAX_PUSH_SUBS) return fail('これ以上は登録できません');
+    this.sql.exec('INSERT INTO push_subs (endpoint, p256dh, auth, uid, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, uid = excluded.uid, at = excluded.at', ep, p, a, att.uid, Date.now());
+    return reply({ t: 'ok' });
+  }
+  vapid() {
+    try { const j = JSON.parse(this.env.VAPID_PRIVATE || ''); return j?.d && j?.x && j?.y ? j : null; } catch { return null; }
+  }
+  pushPaused() {
+    return this.sql.exec("SELECT v FROM kv WHERE k = 'push_paused'").toArray()[0]?.v === '1';
+  }
+  /** 新しい予定の通知を、立てた本人以外の全員分、送信待ちに積む */
+  queueNotice(ev, uid) {
+    if (!this.vapid() || this.pushPaused()) return false;
+    const now = Date.now();
+    this.sql.exec('DELETE FROM push_log WHERE at < ?', now - TOWN_MS);
+    if (!quotaOk(this.sql.exec('SELECT uid, at FROM push_log').toArray(), uid, now)) return false;
+    this.sql.exec('INSERT INTO push_log (uid, at) VALUES (?, ?)', uid, now);
+    return this.enqueue(noticeFor(ev), 'SELECT endpoint FROM push_subs WHERE uid != ?', uid);
+  }
+  enqueue(notice, sel, ...args) {
+    const payload = JSON.stringify(notice);
+    const eps = this.sql.exec(sel, ...args).toArray();
+    for (const r of eps) this.sql.exec('INSERT INTO push_queue (endpoint, payload) VALUES (?, ?)', r.endpoint, payload);
+    if (eps.length) this.ctx.storage.setAlarm(Date.now());
+    return eps.length;
+  }
+  async alarm() {
+    const jwk = this.vapid();
+    const rows = this.sql.exec('SELECT q.n, q.endpoint, q.payload, s.p256dh, s.auth FROM push_queue q LEFT JOIN push_subs s ON s.endpoint = q.endpoint ORDER BY q.n LIMIT ?', PUSH_BATCH).toArray();
+    for (const r of rows) {
+      this.sql.exec('DELETE FROM push_queue WHERE n = ?', r.n);
+      if (!jwk || !r.p256dh) continue; // 鍵がない・その間に通知をやめた機械
+      let status;
+      try { status = await sendPush({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth }, JSON.parse(r.payload), jwk, PUSH_SUBJECT); }
+      catch { status = -1; } // 鍵が壊れていて暗号化できない機械
+      if (status === 404 || status === 410 || status === -1) this.sql.exec('DELETE FROM push_subs WHERE endpoint = ?', r.endpoint);
+      this.sql.exec("INSERT INTO kv (k, v) VALUES ('push_last', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify({ at: Date.now(), status }));
+    }
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
   // ---- いま街にいる人 ----
@@ -273,6 +342,7 @@ export class Town extends DurableObject {
       this.remove('joins', row.uid);
       this.sql.exec('DELETE FROM accounts WHERE aid = ?', a.aid);
       this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', a.aid);
+      this.sql.exec('DELETE FROM push_subs WHERE uid = ?', row.uid);
       this.broadcastSnap('members'); this.broadcastSnap('joins');
       for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === row.uid) this.safeSend(w, { t: 'acct-gone' });
       return Response.json({ ok: true, members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead });
@@ -286,6 +356,34 @@ export class Town extends DurableObject {
       this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', a.aid);
       return Response.json({ ok: true });
     }
+    // 通知：受け取っている機械の数・送信待ち・一時停止
+    if (body?.op === 'push-status') {
+      const last = this.sql.exec("SELECT v FROM kv WHERE k = 'push_last'").toArray()[0]?.v;
+      return Response.json({
+        ready: !!this.vapid(),
+        paused: this.pushPaused(),
+        subs: this.sql.exec('SELECT COUNT(*) AS n FROM push_subs').one().n,
+        queued: this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n,
+        today: this.sql.exec('SELECT COUNT(*) AS n FROM push_log WHERE at >= ?', Date.now() - TOWN_MS).one().n,
+        last: last ? JSON.parse(last) : null,
+      });
+    }
+    if (body?.op === 'push-pause') {
+      const paused = !!body.paused;
+      this.sql.exec("INSERT INTO kv (k, v) VALUES ('push_paused', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", paused ? '1' : '0');
+      if (paused) this.sql.exec('DELETE FROM push_queue');
+      return Response.json({ ok: true, paused });
+    }
+    // IDを指定して、その人の機械だけに試しの通知を送る（上限・一時停止は関係なし）
+    if (body?.op === 'push-test') {
+      const a = checkAid(body.aid);
+      if (a.error) return Response.json({ error: a.error }, { status: 400 });
+      if (!this.vapid()) return Response.json({ error: '通知の鍵（VAPID_PRIVATE）が設定されていません' }, { status: 501 });
+      const row = this.sql.exec('SELECT uid FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+      if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
+      const n = this.enqueue({ title: 'まちマップ南魚沼', body: '通知のテストです。これが見えたら通知は届いています。', url: '/' }, 'SELECT endpoint FROM push_subs WHERE uid = ?', row.uid);
+      return Response.json({ ok: true, devices: n });
+    }
     if (!Object.hasOwn(COLS, body?.col)) return Response.json({ error: '知らない種類のデータです' }, { status: 400 });
     if (body.op === 'list') return Response.json({ docs: this.rows(body.col) });
     if (body.op === 'del' && typeof body.id === 'string') {
@@ -293,6 +391,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・push-status・push-pause・push-test です' }, { status: 400 });
   }
 }

@@ -1,6 +1,7 @@
-// 振り分け：/ws → 街の部屋、/health → 起動時刻、/admin → 運営用（合言葉が必要）、それ以外 → マップのページ
+// 振り分け：/ws → 街の部屋、/health → 起動時刻、/push-key → 通知の公開鍵、/admin → 運営用（合言葉が必要）、それ以外 → マップのページ
 export { Town } from './town.js';
 import { keyMatches } from './rules.js';
+import { publicKeyOf } from './webpush.js';
 
 export default {
   async fetch(req, env) {
@@ -9,6 +10,12 @@ export default {
     if (url.pathname === '/ws') return town().fetch(req);
     // 部屋の起動時刻だけを返す（合言葉なしで見られる。中身のデータは返さない）
     if (url.pathname === '/health') return town().fetch(new Request(url.origin + '/health'));
+    // 通知の公開鍵（ブラウザが通知を申し込むときに使う）。鍵がなければ 404
+    if (url.pathname === '/push-key') {
+      let key = '';
+      try { key = publicKeyOf(JSON.parse(env.VAPID_PRIVATE)); } catch { /* 未設定 */ }
+      return key ? new Response(key, { headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } }) : new Response('not set', { status: 404 });
+    }
     if (url.pathname === '/admin') {
       const key = req.headers.get('x-admin-key') || '';
       if (req.method !== 'POST' || !keyMatches(key, env.ADMIN_KEY)) return new Response('Forbidden', { status: 403 });

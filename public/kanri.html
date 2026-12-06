@@ -59,6 +59,10 @@
   <p id="msg" role="status" aria-live="polite"></p>
 
   <div id="body" hidden>
+    <h2 id="pushT">通知 <small id="pushN"></small></h2>
+    <p class="note">街に新しい予定が立つと、通知を受け取っている機械に知らせます（1人1時間に1回・街全体で24時間に10回まで）。荒らされたときは一時停止できます。各IDの「試しに通知」は、その人の機械だけに送ります。</p>
+    <div id="push" class="card"></div>
+
     <h2 id="accT">ID（アカウント） <small id="accN"></small></h2>
     <p class="note">IDを消すと、その人はもうそのIDで入れません。入っていたクラブと「行きたい」の記録も消え、使っている機械は新しい人として入り直します。</p>
     <div id="accs"></div>
@@ -92,13 +96,19 @@
 
   let data = { accounts: [], clubs: [], members: [], events: [] };
   async function load() {
-    const [a, c, m, e] = await Promise.all([admin({ op: 'accounts' }), admin({ op: 'list', col: 'clubs' }), admin({ op: 'list', col: 'members' }), admin({ op: 'list', col: 'events' })]);
-    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs };
+    const [a, c, m, e, p] = await Promise.all([admin({ op: 'accounts' }), admin({ op: 'list', col: 'clubs' }), admin({ op: 'list', col: 'members' }), admin({ op: 'list', col: 'events' }), admin({ op: 'push-status' })]);
+    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p };
     render();
     $('#body').hidden = false;
   }
 
   function render() {
+    const P = data.push;
+    $('#pushN').textContent = P.ready ? (P.paused ? '一時停止中' : '動いています') : '準備ができていません';
+    $('#push').innerHTML = !P.ready ? '<p>通知の鍵（VAPID_PRIVATE）が Cloudflare に設定されていません。設定するまで通知は出ません。</p>'
+      : `<p>通知を受け取っている機械：<b>${P.subs}台</b>　／　この24時間に出した通知：<b>${P.today}回</b>　／　送信待ち：<b>${P.queued}件</b></p>
+      <p class="note">最後の送信：${P.last ? day(P.last.at) + '（' + (P.last.status === 201 ? '届いた' : '相手の返事 ' + esc(P.last.status)) + '）' : 'まだありません'}</p>
+      ${P.paused ? '<button class="pri" data-act="pushon">通知を再開する</button>' : '<button class="warn" data-act="pushoff">通知を一時停止する</button>'}`;
     const A = data.accounts;
     $('#accN').textContent = A.length + '件';
     $('#accs').innerHTML = A.length ? `<table><thead><tr><th scope="col">ID</th><th scope="col">名前</th><th scope="col">作った日</th><th scope="col">入っているクラブ</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${A.map((x) => `
@@ -106,7 +116,7 @@
       <td><span class="dot" style="background:${esc(x.col || '#fff')}"></span>${esc(x.nick || '（なし）')}</td>
       <td>${day(x.at)}</td>
       <td>${x.clubs.length ? x.clubs.map((c) => `${esc(c.club)}（${ROLES[c.role] || esc(c.role)}）`).join('<br>') : '—'}</td>
-      <td class="acts"><button data-act="reset" data-aid="${esc(x.aid)}">あいことばを付け直す</button><button class="warn" data-act="delacct" data-aid="${esc(x.aid)}">IDを消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">まだIDはありません</p>';
+      <td class="acts"><button data-act="pushtest" data-aid="${esc(x.aid)}">試しに通知</button><button data-act="reset" data-aid="${esc(x.aid)}">あいことばを付け直す</button><button class="warn" data-act="delacct" data-aid="${esc(x.aid)}">IDを消す</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">まだIDはありません</p>';
 
     const C = data.clubs;
     $('#clubN').textContent = C.length + '件';
@@ -143,6 +153,15 @@
         b.disabled = true;
         const r = await admin({ op: 'delacct', aid });
         say(`ID「${aid}」を消しました（クラブの記録 ${r.members}件）` + (r.leaderOf?.length ? `。この人が代表だったクラブ（${r.leaderOf.join('、')}）は残っているので、必要なら下でクラブを消してください` : ''));
+      } else if (act === 'pushoff' || act === 'pushon') {
+        if (act === 'pushoff' && !confirm('通知を一時停止しますか？\n送信待ちの通知も取り消します。予定そのものは今まで通り立てられます。')) return;
+        b.disabled = true;
+        await admin({ op: 'push-pause', paused: act === 'pushoff' });
+        say(act === 'pushoff' ? '通知を一時停止しました' : '通知を再開しました');
+      } else if (act === 'pushtest') {
+        b.disabled = true;
+        const r = await admin({ op: 'push-test', aid });
+        say(r.devices ? `ID「${aid}」の機械 ${r.devices}台に試しの通知を送りました` : `ID「${aid}」は通知を受け取っている機械がありません`, !!r.devices);
       } else if (act === 'reset') {
         const p1 = prompt(`ID「${aid}」の新しいあいことば（8文字以上）`); if (p1 == null) return;
         if (p1.length < 8) { say('あいことばは8文字以上です', false); return; }

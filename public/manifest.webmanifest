@@ -2,7 +2,7 @@
   "name": "まちマップ南魚沼",
   "short_name": "まちマップ",
   "start_url": "/",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#e3ebf1",
   "theme_color": "#e3ebf1",
   "icons": [

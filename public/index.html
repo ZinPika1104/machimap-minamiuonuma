@@ -108,7 +108,12 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 #card{background:var(--paper);border:2.5px solid var(--ink);border-radius:22px;box-shadow:0 5px 0 var(--ink);padding:20px;width:min(380px,100%)}
 #card h2{margin:0 0 4px;font-size:24px;font-weight:800}
 #card{max-height:calc(100vh - 32px);overflow:auto}
-#acct{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
+#acct,#pushBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
+#pushBox p,#pushBox ol{margin:0 0 8px;color:var(--sub)}
+#pushBox ol{padding-left:20px}
+#pushBox button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
+#pushBox button.on{background:var(--ink);color:#fff}
+#puErr{color:#c0392b!important}
 #acct p{margin:0 0 8px;color:var(--sub)}
 #acct .acBtns{display:flex;gap:8px;flex-wrap:wrap}
 #acct .acBtns button,#acOut{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
@@ -238,6 +243,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
    <button>この街に入る</button></form>
   <button type="button" id="replay">到着シーンをもう一度見る</button>
   <section id="acct" aria-labelledby="acT" hidden></section>
+  <section id="pushBox" aria-labelledby="puT" hidden></section>
  </div>
 </div>
 
@@ -636,9 +642,20 @@ function toast(t){const el=document.createElement('div');el.className='toast pil
 
 /* ---------- 自分の設定 ---------- */
 let pick=prof?.col||COLS[Math.floor(Math.random()*COLS.length)];
-function setupOpen(){acMode=null;renderAcct();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
+function setupOpen(){acMode=null;renderAcct();renderPush();$('#nick').value=prof?.nick||'';$('#cols').innerHTML=COLS.map(c=>`<button type="button" style="background:${c}" data-c="${c}" aria-label="色" aria-pressed="${c===pick}"></button>`).join('');$('#setup').classList.add('open');setTimeout(()=>$('#nick').focus(),50)}
 $('#cols').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;pick=b.dataset.c;[...$('#cols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.c===pick))});
 $('#setupF').addEventListener('submit',e=>{e.preventDefault();prof={nick:$('#nick').value.trim().slice(0,10)||'ゲスト',col:pick};store.set('machi-prof',prof);$('#setup').classList.remove('open');showMe();push();window.machiAcct?.saveProf(prof)});
+
+/* ---------- 通知（新しい予定が立ったら、マップを閉じていても知らせる。Cloudflare版のみ） ---------- */
+async function renderPush(){const P=window.machiPush,el=$('#pushBox');if(!P||trial){el.hidden=true;return}
+ const st=await P.state(),h='<h3 id="puT" style="margin:0 0 6px;font-size:16px">🔔 通知</h3>',aid=window.machiAcct?.current();el.hidden=false;
+ if(st==='need-home'){el.innerHTML=h+`<p>iPhone・iPadで通知を受け取るには、ホーム画面から開く必要があります。</p><ol><li>${aid?`いまのID（<b>${esc(aid)}</b>）とあいことばを確かめておく`:'上の「IDを作る」でIDを作っておく'}</li><li>Safariの共有ボタン（□に↑）→「ホーム画面に追加」</li><li>ホーム画面の「まちマップ」から開いて「IDで入る」</li><li>この画面の「通知を受け取る」を押す</li></ol><p>ホーム画面から開くと、IDで入るまでは別の人として扱われます。</p>`;return}
+ if(st==='unsupported'){el.innerHTML=h+'<p>このブラウザは通知に対応していません。</p>';return}
+ if(st==='denied'){el.innerHTML=h+'<p>通知がブロックされています。ブラウザ（iPhoneは設定アプリ）で、このサイトの通知を許可してから、もう一度開いてね。</p>';return}
+ el.innerHTML=h+(st==='on'?'<p>街に新しい予定が立つと、この機械に通知が届きます。</p><button type="button" id="puOff">通知を止める</button>':'<p>街に新しい予定が立ったら、マップを閉じていても通知でお知らせします。</p><button type="button" class="on" id="puOn">通知を受け取る</button>')+'<p id="puErr" role="alert"></p>'}
+$('#pushBox').addEventListener('click',async e=>{const P=window.machiPush,b=e.target.closest('#puOn,#puOff');if(!b||!P)return;b.disabled=true;
+ try{if(b.id==='puOn'){await P.enable();toast('通知を受け取ります')}else{await P.disable();toast('通知を止めました')}await renderPush()}
+ catch(err){b.disabled=false;$('#puErr').textContent=err?.message||'うまくいきませんでした'}});
 
 /* ---------- IDとあいことば（任意。ほかの機械でも同じ人として入る） ---------- */
 let acMode=null;

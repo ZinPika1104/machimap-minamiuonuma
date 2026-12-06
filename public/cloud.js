@@ -59,6 +59,7 @@
       let aid = null; try { aid = localStorage.getItem('machi-aid'); } catch { /* 読めない */ }
       ws.send(JSON.stringify({ t: 'hello', uid, ...(aid ? { aid } : {}) }));
       for (const col of subs.keys()) ws.send(JSON.stringify({ t: 'sub', col }));
+      syncPush(); // 通知を受け取っている機械は、いまの本人の番号で登録し直す
       if (lastPres) { presSentAt = Date.now(); ws.send(JSON.stringify({ t: 'pres', p: lastPres })); }
       while (queue.length) ws.send(queue.shift());
     });
@@ -158,6 +159,49 @@
       ls.del('machi-aid');
       ls.set('machi-uid', crypto.randomUUID());
       location.reload();
+    },
+  };
+  // 通知（新しい予定が立ったら知らせる）。iPhone・iPad はホーム画面から開いたときだけ使える
+  const nav = typeof navigator === 'object' ? navigator : {};
+  const pushOK = !!(nav.serviceWorker && typeof PushManager !== 'undefined' && typeof Notification !== 'undefined');
+  const isIOS = /iP(hone|ad|od)/.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  const standalone = nav.standalone === true || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches);
+  const swReg = pushOK ? nav.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
+  const keyBytes = (k) => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (k.length % 4)) % 4)); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+  const currentSub = async () => { const r = await swReg; return r ? r.pushManager.getSubscription() : null; };
+  async function syncPush() {
+    if (!pushOK) return;
+    try { const sub = await currentSub(); if (sub && ready) raw({ t: 'push-sub', sub: sub.toJSON() }); } catch { /* 次につながったときにまた */ }
+  }
+  window.machiPush = {
+    async state() {
+      if (isIOS && !standalone) return 'need-home';
+      if (!pushOK) return 'unsupported';
+      if (Notification.permission === 'denied') return 'denied';
+      try { return (await currentSub()) ? 'on' : 'off'; } catch { return 'off'; }
+    },
+    async enable() {
+      if (!pushOK) throw new Error('このブラウザは通知に対応していません');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('通知が許可されませんでした');
+      const res = await fetch('/push-key', { cache: 'no-store' });
+      if (!res.ok) throw new Error('通知の準備がまだできていません。運営に知らせてね');
+      const key = keyBytes((await res.text()).trim());
+      const reg = await swReg;
+      if (!reg) throw new Error('通知の準備ができませんでした。読み込み直してもう一度どうぞ');
+      await nav.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      const same = (s) => { const k = s?.options?.applicationServerKey; return !k || new Uint8Array(k).join() === key.join(); };
+      if (sub && !same(sub)) { await sub.unsubscribe(); sub = null; } // 鍵が変わっていたら申し込み直す
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      await request({ t: 'push-sub', sub: sub.toJSON() });
+    },
+    async disable() {
+      const sub = await currentSub();
+      if (!sub) return;
+      const endpoint = sub.endpoint;
+      await sub.unsubscribe();
+      await request({ t: 'push-unsub', endpoint }).catch(() => {}); // 届かなくても、次に送ったときに片付く
     },
   };
   window.claude = { use: (name) => (apis[name] ? Promise.resolve(apis[name]) : Promise.reject(new Error('使えません: ' + name))) };
