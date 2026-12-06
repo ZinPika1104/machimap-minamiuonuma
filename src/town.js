@@ -4,6 +4,7 @@ import { COLS, checkWrite, makeLimiter } from './rules.js';
 import { checkAid, checkPass, hashPass, verifyPass, peersFor } from './accounts.js';
 import { allowedEndpoint, sendPush } from './webpush.js';
 import { noticeFor, quotaOk, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
+import { levelOf, decideAward } from './points.js';
 
 const MAX_CONN = 220;
 const PEERS_EVERY = 200; // ms
@@ -13,6 +14,8 @@ const MAX_PUSH_SUBS = 3000;
 const PUSH_BATCH = 10; // 1回のタイマーで送る台数（無料プランの上限に合わせて小さく区切る）
 const PUSH_SUBJECT = 'https://machimap-minamiuonuma.otayuki1104.workers.dev';
 const FIXED_CLUB_IDS = ['c-dokusho']; // マップに組み込みのクラブ（共有データにクラブの記録がない）
+const DOKUSHO = 'c-dokusho'; // チュートリアルで入る読書会
+const IN_CLUB = ['leader', 'sub', 'member']; // 申請中（pending）は入っていない扱い
 const FAIL_MAX = 5, FAIL_WINDOW = 10 * 60_000; // 同じIDで間違えられるのは10分に5回まで
 
 export class Town extends DurableObject {
@@ -28,6 +31,9 @@ export class Town extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS push_log (uid TEXT NOT NULL, at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS push_queue (n INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL, payload TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // ポイント：同じ理由と対象の組み合わせは1回だけ。抜けても減らない
+    this.sql.exec('CREATE TABLE IF NOT EXISTS points (uid TEXT NOT NULL, reason TEXT NOT NULL, target TEXT NOT NULL, pts INTEGER NOT NULL, at INTEGER NOT NULL, note TEXT, PRIMARY KEY (uid, reason, target))');
+    this.backfillPoints();
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -105,6 +111,7 @@ export class Town extends DurableObject {
           ws.serializeAttachment(att);
           // 消されたIDで入ったままの機械には、ぬけてもらう
           if (typeof m.aid === 'string' && !this.sql.exec('SELECT 1 FROM accounts WHERE aid = ? AND uid = ?', m.aid, att.uid).toArray().length) this.safeSend(ws, { t: 'acct-gone' });
+          else if (this.hasAcct(att.uid)) this.safeSend(ws, this.ptsMsg(att.uid));
           this.schedulePeers();
           return;
         case 'sub':
@@ -164,8 +171,10 @@ export class Town extends DurableObject {
     const err = checkWrite(col, id, v);
     if (err) return fail(err);
     if (m.t !== 'update' && !this.getDoc(col, id) && this.count(col) >= COLS[col]) return fail('これ以上は登録できません');
+    const before = col === 'joins' ? this.getDoc(col, id) : null;
     this.put(col, id, v);
     this.broadcastSnap(col);
+    try { this.awardForWrite(ws.deserializeAttachment()?.uid || '', m.t, col, id, v, before); } catch { /* 点がつかなくても書き込みは保存済み */ }
     if (m.t === 'add' && col === 'events' && v.notify !== false) { // notify:false は試験用（通知しない）
       try { this.queueNotice(v, ws.deserializeAttachment()?.uid || ''); } catch { /* 通知に失敗しても予定は保存済み */ }
     }
@@ -230,6 +239,61 @@ export class Town extends DurableObject {
     if (this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n) await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
+  // ---- ポイントとレベル ----
+  ptsTotal(uid) {
+    return this.sql.exec('SELECT COALESCE(SUM(pts), 0) AS n FROM points WHERE uid = ?', uid).one().n;
+  }
+  /** 本人に送る自分の点（合計・レベル・読書会に入ったことがあるか・新しい順30件の内訳） */
+  ptsMsg(uid, up = false) {
+    const total = this.ptsTotal(uid);
+    const dokusho = this.sql.exec("SELECT 1 FROM points WHERE uid = ? AND reason = 'club' AND target = ?", uid, DOKUSHO).toArray().length > 0;
+    const items = this.sql.exec('SELECT reason, target, pts, at, note FROM points WHERE uid = ? ORDER BY at DESC, rowid DESC LIMIT 30', uid).toArray()
+      .map((r) => ({ reason: r.reason, target: r.target, pts: r.pts, at: r.at, ...(r.note ? { note: r.note } : {}) }));
+    return { t: 'pts', total, ...levelOf(total), dokusho, items, ...(up ? { up: true } : {}) };
+  }
+  /** 点を記録して、その人の全部の機械に知らせる（名札のレベルも配り直す） */
+  addPoints(uid, reason, target, pts, note = null, now = Date.now()) {
+    const was = levelOf(this.ptsTotal(uid)).lv;
+    this.sql.exec('INSERT OR IGNORE INTO points (uid, reason, target, pts, at, note) VALUES (?, ?, ?, ?, ?, ?)', uid, reason, target, pts, now, note);
+    const msg = this.ptsMsg(uid);
+    if (msg.lv > was) msg.up = true;
+    for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, msg);
+    this.schedulePeers();
+  }
+  /** 決まり（points.js）に合えば点をつける。IDのない人にはつけない */
+  award(uid, reason, target) {
+    if (!this.hasAcct(uid)) return 0;
+    const now = Date.now();
+    const rows = this.sql.exec('SELECT reason, target, at FROM points WHERE uid = ?', uid).toArray();
+    const pts = decideAward(reason, String(target), rows, now);
+    if (pts > 0) this.addPoints(uid, reason, String(target), pts, null, now);
+    return pts;
+  }
+  /** 書き込みに応じた点。クラブは書いた人ではなく、その記録の本人（承認されたとき申請者につく） */
+  awardForWrite(writer, t, col, id, v, before) {
+    if (t === 'del') return;
+    if (col === 'members' && v && IN_CLUB.includes(v.role) && typeof v.uid === 'string' && typeof v.club === 'string') this.award(v.uid, 'club', v.club);
+    if (col === 'joins' && id === writer && Array.isArray(v?.ev)) {
+      const had = new Set(Array.isArray(before?.ev) ? before.ev.map(String) : []);
+      for (const e of v.ev) if (typeof e === 'string' && e.length <= 80 && !had.has(e)) this.award(writer, 'want', e);
+    }
+    if (t === 'add' && col === 'events') this.award(writer, 'event', id);
+    if (t === 'add' && col === 'clubs') this.award(writer, 'club-make', id);
+  }
+  /** 公開時に一度だけ、今ある記録（ID・クラブ参加・行きたい）から点をつける。1日の上限は使わない */
+  backfillPoints() {
+    if (this.sql.exec("SELECT 1 FROM kv WHERE k = 'pts_backfill_v1'").toArray().length) return;
+    const ins = (uid, reason, target, pts, at) => this.sql.exec('INSERT OR IGNORE INTO points (uid, reason, target, pts, at, note) VALUES (?, ?, ?, ?, ?, NULL)', uid, reason, target, pts, at);
+    for (const a of this.sql.exec('SELECT uid, at FROM accounts').toArray()) {
+      ins(a.uid, 'id', '', 1, a.at);
+      const mem = this.memberDocs(a.uid).map((d) => d.v).filter((m) => IN_CLUB.includes(m.role) && typeof m.club === 'string').sort((x, y) => (+x.at || 0) - (+y.at || 0));
+      mem.forEach((m, i) => ins(a.uid, 'club', m.club, i === 0 ? 2 : 1, +m.at || a.at));
+      const j = this.getDoc('joins', a.uid);
+      if (Array.isArray(j?.ev)) for (const e of new Set(j.ev.map(String))) if (e.length <= 80) ins(a.uid, 'want', e, 1, a.at);
+    }
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('pts_backfill_v1', ?)", String(Date.now()));
+  }
+
   // ---- いま街にいる人 ----
   schedulePeers() {
     if (this.peersTimer) return;
@@ -238,9 +302,10 @@ export class Town extends DurableObject {
   sendPeers() {
     const socks = this.ctx.getWebSockets();
     const list = [];
+    const totals = new Map(this.sql.exec('SELECT uid, SUM(pts) AS n FROM points GROUP BY uid').toArray().map((r) => [r.uid, r.n]));
     for (const ws of socks) {
       const a = ws.deserializeAttachment();
-      if (a) list.push({ peer: a.peer, uid: a.uid, pAt: a.pAt || 0, presence: a.presence });
+      if (a) list.push({ peer: a.peer, uid: a.uid, pAt: a.pAt || 0, presence: a.presence, ...(totals.has(a.uid) ? { lv: levelOf(totals.get(a.uid)).lv } : {}) });
     }
     // 同じ人が複数の機械で入っていても1人に見せる（相手ごとに一覧を作る）
     for (const ws of socks) {
@@ -273,7 +338,9 @@ export class Town extends DurableObject {
       if (this.sql.exec('SELECT COUNT(*) AS n FROM accounts').one().n >= MAX_ACCTS) return fail('これ以上は登録できません');
       const rec = await hashPass(m.pass);
       this.sql.exec('INSERT INTO accounts (aid, uid, rec, prof, at) VALUES (?, ?, ?, ?, ?)', a.aid, att.uid, JSON.stringify(rec), JSON.stringify(this.cleanProf(m.prof)), Date.now());
-      return reply({ t: 'ok', aid: a.aid });
+      reply({ t: 'ok', aid: a.aid });
+      this.award(att.uid, 'id', '');
+      return;
     }
     if (m.t === 'acct-del') { // 自分のIDを消す（いま入っている本人が、あいことばを入れ直したときだけ）
       if (typeof m.pass !== 'string' || m.pass.length > 64) return fail('IDかあいことばが違います');
@@ -295,7 +362,8 @@ export class Town extends DurableObject {
     att.uid = row.uid;
     ws.serializeAttachment(att);
     this.schedulePeers();
-    return reply({ t: 'ok', aid: a.aid, uid: row.uid, prof: row.prof ? JSON.parse(row.prof) : null });
+    reply({ t: 'ok', aid: a.aid, uid: row.uid, prof: row.prof ? JSON.parse(row.prof) : null });
+    this.safeSend(ws, this.ptsMsg(row.uid));
   }
   /** IDを消す。入っていたクラブと「行きたい」の記録・通知の登録も消し、入っている機械にはぬけてもらう */
   deleteAccount(aid, uid) {
@@ -307,6 +375,7 @@ export class Town extends DurableObject {
     this.sql.exec('DELETE FROM accounts WHERE aid = ?', aid);
     this.sql.exec('DELETE FROM acct_fail WHERE aid = ?', aid);
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM points WHERE uid = ?', uid);
     this.broadcastSnap('members'); this.broadcastSnap('joins');
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, { t: 'acct-gone' });
     return { members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead };
@@ -357,7 +426,8 @@ export class Town extends DurableObject {
       const list = this.sql.exec('SELECT aid, uid, prof, at FROM accounts ORDER BY at DESC').toArray().map((r) => {
         const prof = r.prof ? JSON.parse(r.prof) : {};
         const mem = this.memberDocs(r.uid).map((d) => ({ club: clubs.get(d.v.club)?.name || '（消えたクラブ）', role: d.v.role }));
-        return { aid: r.aid, nick: prof?.nick || '', col: prof?.col || '', at: r.at, online: online.has(r.uid), clubs: mem };
+        const pts = this.ptsTotal(r.uid);
+        return { aid: r.aid, nick: prof?.nick || '', col: prof?.col || '', at: r.at, online: online.has(r.uid), clubs: mem, pts, lv: levelOf(pts).lv };
       });
       return Response.json({ accounts: list });
     }
@@ -368,6 +438,22 @@ export class Town extends DurableObject {
       const row = this.sql.exec('SELECT uid FROM accounts WHERE aid = ?', a.aid).toArray()[0];
       if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
       return Response.json({ ok: true, ...this.deleteAccount(a.aid, row.uid) });
+    }
+    // ポイントを手で足す・引く（第2弾の「実際に参加した」や間違いの直しに使う）
+    if (body?.op === 'pts' || body?.op === 'pts-list') {
+      const a = checkAid(body.aid);
+      if (a.error) return Response.json({ error: a.error }, { status: 400 });
+      const row = this.sql.exec('SELECT uid FROM accounts WHERE aid = ?', a.aid).toArray()[0];
+      if (!row) return Response.json({ error: 'そのIDはありません' }, { status: 404 });
+      if (body.op === 'pts-list') {
+        const items = this.sql.exec('SELECT reason, target, pts, at, note FROM points WHERE uid = ? ORDER BY at DESC, rowid DESC', row.uid).toArray();
+        return Response.json({ total: this.ptsTotal(row.uid), items });
+      }
+      const pts = Number(body.pts), note = String(body.note ?? '').trim().slice(0, 40);
+      if (!Number.isInteger(pts) || pts === 0 || pts < -100 || pts > 100) return Response.json({ error: '点は -100〜100 の整数（0以外）です' }, { status: 400 });
+      if (!note) return Response.json({ error: '理由を書いてください' }, { status: 400 });
+      this.addPoints(row.uid, 'manual', crypto.randomUUID(), pts, note);
+      return Response.json({ ok: true, total: this.ptsTotal(row.uid) });
     }
     // あいことばを忘れた人のために、運営があいことばを付け直す（本人確認は対面などで）
     if (body?.op === 'resetpass') {
@@ -448,6 +534,6 @@ export class Town extends DurableObject {
       this.broadcastSnap(body.col);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・push-status・push-pause・push-max・push-test・setrole です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole です' }, { status: 400 });
   }
 }

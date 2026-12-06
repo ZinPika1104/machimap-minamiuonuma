@@ -58,5 +58,5 @@ export function peersFor(me, list) {
     const cur = best.get(p.uid);
     if (!cur || (p.pAt || 0) > (cur.pAt || 0)) best.set(p.uid, p);
   }
-  return out.concat([...best.values()]).map((p) => ({ peer: p.peer, presence: p.presence }));
+  return out.concat([...best.values()]).map((p) => ({ peer: p.peer, presence: p.presence, ...(p.lv ? { lv: p.lv } : {}) }));
 }

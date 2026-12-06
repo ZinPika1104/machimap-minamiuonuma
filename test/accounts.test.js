@@ -54,6 +54,11 @@ describe('peersFor（同じ人の2台目は1人にまとめる）', () => {
     const got = peersFor('p1', list).map((p) => p.peer).sort();
     expect(got).toEqual(['p1', 'p3', 'p4']);
   });
+  it('レベル（lv）があれば一緒に返す。なければ付けない', () => {
+    const got = peersFor('p3', [{ ...list[2], lv: 2 }, list[3]]);
+    expect(got.find((p) => p.peer === 'p3').lv).toBe(2);
+    expect('lv' in got.find((p) => p.peer === 'p4')).toBe(false);
+  });
   it('返す中身に uid を含めない（番号を他人に見せない）', () => {
     for (const p of peersFor('p3', list)) expect(p).toEqual({ peer: p.peer, presence: p.presence });
   });
