@@ -1527,10 +1527,41 @@ $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
   if(ac.state!=='running'&&!document.hidden)ac.resume?.()}
  function start(){if(ac){unlock();return}
   try{ac=new AC()}catch{return}
-  out=ac.createGain();out.gain.value=.5;// 全体の大きさ（あとはスマホの音量ボタンで）
+  // 大きさ：もとを小さめにして、スマホの音量ボタンで細かく合わせられるようにする（2026-12-07 社長：大きいので段階を分けたい）
+  const master=ac.createGain();master.gain.value=.55;master.connect(ac.destination);
+  out=ac.createGain();out.gain.value=.3;// 曲（前は .5 をそのまま出していた）
   const dl=ac.createDelay(),fb=ac.createGain(),lp=ac.createBiquadFilter();dl.delayTime.value=.31;fb.gain.value=.28;lp.type='lowpass';lp.frequency.value=2200;// 雪の夜らしい、うすい響き
-  out.connect(ac.destination);out.connect(dl);dl.connect(lp).connect(fb).connect(dl);lp.connect(ac.destination);
+  out.connect(master);out.connect(dl);dl.connect(lp).connect(fb).connect(dl);lp.connect(master);
+  amb(master);
   t0=ac.currentTime+.15;unlock();setInterval(sched,150);sched()}
+ /* まわりの音（曲の下にうすく）：風・川・木のざわめき・鳥（昼だけ）・遠くの工事（8〜17時）（2026-12-07 社長） */
+ function amb(master){const A=ac.createGain();A.gain.value=.5;A.connect(master);
+  const nb=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),nd=nb.getChannelData(0);for(let k=0;k<nd.length;k++)nd[k]=Math.random()*2-1;
+  const noise=()=>{const n=ac.createBufferSource();n.buffer=nb;n.loop=true;return n};
+  const lfo=(hz,depth,param)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=hz;g.gain.value=depth;o.connect(g).connect(param);o.start()};
+  // 風：低い音の流れが、ゆっくり強くなったり弱くなったり
+  {const n=noise(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=420;f.Q.value=.6;g.gain.value=.16;
+   lfo(.07,240,f.frequency);lfo(.045,.08,g.gain);n.connect(f).connect(g).connect(A);n.start()}
+  // 川（魚野川）：さらさら流れる水の音。中くらいの高さの音が細かくゆれる
+  {const n=noise(),f=ac.createBiquadFilter(),f2=ac.createBiquadFilter(),g=ac.createGain();f.type='bandpass';f.frequency.value=900;f.Q.value=.9;f2.type='highpass';f2.frequency.value=300;g.gain.value=.07;
+   lfo(.31,220,f.frequency);lfo(1.7,90,f.frequency);lfo(.13,.025,g.gain);n.connect(f2).connect(f).connect(g).connect(A);n.start(0,.7)}
+  const night=()=>{try{return sunAlt(dnNow())<-6}catch{return false}};
+  const hour=()=>new Date(Date.now()+9*36e5).getUTCHours();
+  const later=(fn,a,b)=>setTimeout(()=>{if(ac.state==='running')fn();later(fn,a,b)},(a+Math.random()*(b-a))*1000);
+  // 木のざわめき：ときどき、葉がさーっと鳴る
+  later(()=>{const t=ac.currentTime,n=noise(),f=ac.createBiquadFilter(),g=ac.createGain(),up=1+Math.random()*1.5;f.type='bandpass';f.frequency.value=2600+Math.random()*1500;f.Q.value=.8;
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05+Math.random()*.04,t+up);g.gain.linearRampToValueAtTime(0,t+up+2+Math.random()*2);
+   n.connect(f).connect(g).connect(A);n.start(t,Math.random());n.stop(t+up+4.5)},5,13);
+  // 鳥：昼だけ、ちちっ、と2〜4回
+  later(()=>{if(night())return;const base=2600+Math.random()*1600,k=2+(Math.random()*3|0);let t=ac.currentTime+.05;const pan=ac.createStereoPanner?ac.createStereoPanner():null;
+   if(pan){pan.pan.value=Math.random()*1.6-.8;pan.connect(A)}
+   for(let j=0;j<k;j++){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(base,t);o.frequency.exponentialRampToValueAtTime(base*1.45,t+.06);o.frequency.exponentialRampToValueAtTime(base*1.1,t+.11);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.045,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.13);o.connect(g).connect(pan||A);o.start(t);o.stop(t+.15);t+=.13+Math.random()*.12}},4,12);
+  // 遠くの工事：8〜17時に、ときどき、カン・カン・カン
+  later(()=>{const h=hour();if(h<8||h>=17)return;const k=3+(Math.random()*4|0),lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;lp.connect(A);let t=ac.currentTime+.05;
+   for(let j=0;j<k;j++){for(const[r,v]of[[1,.03],[1.47,.018],[2.09,.01]]){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=1250*r;
+     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+.18);o.connect(g).connect(lp);o.start(t);o.stop(t+.2)}
+    t+=.42+Math.random()*.08}},14,30)}
  for(const e of['touchend','click','keydown'])addEventListener(e,start,{capture:true,passive:true});// 鳴るまで、さわるたびに鍵をあけ直す
  document.addEventListener('visibilitychange',()=>{if(!ac)return;document.hidden?ac.suspend():ac.resume()});
 })();
