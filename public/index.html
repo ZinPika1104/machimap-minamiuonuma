@@ -324,15 +324,15 @@ const areaOf=x=>AREAS.find(a=>x>=a.x0&&x<a.x1)||AREAS[1];
 const PLACES=[
  // 五郎丸庵：2026-12-06 社長の指示で、牧之通りの南側（反対側）の空き地 p-shio-7 の場所に建て直し（moved＝空き地の番号は元の場所で数える）
  {id:'goro',area:'shio',name:'五郎丸庵',sub:'五郎丸集落の古民家。泊まる・集まる・ごはん',moved:true,hides:['p-shio-7'],x:3.6,y:12.7,w:2,d:2,kind:'kominka',pad:'#ffd56b'},
- {id:'nanrai',area:'muika',name:'minamirai',sub:'六日町エリアの拠点（説明文は準備中）',x:13,y:3,w:2,d:2,kind:'house2',pad:'#ffc2d6'},
+ {id:'nanrai',area:'muika',name:'minamirai',sub:'六日町駅前通りの若者交流拠点。名前は「南魚沼」と「未来」から。中高生・大学生・地域の大人が学年や学校の垣根を超えて共に学び、南魚沼の未来を語り創る多世代の場。中・高校生は無料（9:00〜19:30、土・日定休）',x:13,y:3,w:2,d:2,kind:'house2',pad:'#ffc2d6'},
  {id:'enraise',area:'muika',name:'EN.raise（エンレイズ）',sub:'学生団体。〜縁が、役割を育む場所〜　この地で生まれた「縁」をこれまで以上に強くし、新たな役割が生まれ、「育まれる」場所にしたいという想いが込められています。',x:14.5,y:12.5,w:2,d:2,kind:'enraise',pad:'#fff0a8'},
  // 兼続庵：2027年4月 完成予定（社長より。日にちは未定なので、4月に入ったら完成の絵に切り替える）
  {id:'kanetsugu',area:'muika',name:'兼続庵',sub:'EN.raiseの近くにできる建物。2027年4月完成予定（説明文は準備中）',done:'2027-04',x:14.5,y:15.6,w:2,d:2,kind:'kanetsugu',pad:'#e8dcc4'},
  // 松下村塾：2027年4月オープン予定（社長より。日にちは未定なので、4月に入ったらオープンの絵に切り替える）。空き地の番号が変わらない位置に置いている
- {id:'shoka',area:'muika',name:'松下村塾',sub:'六日町エリアの建物。2027年4月オープン予定（説明文は準備中）',done:'2027-04',doneWord:'オープン',prep:'準備中：オープンに向けて支度をしています',x:15.8,y:3,w:2,d:2,kind:'juku',pad:'#e9dcc2'},
+ {id:'shoka',area:'muika',name:'松下村塾',sub:'幕末の松下村塾に着想を得た、六日町の学びの場。「何のために生まれてきたのか」という志に気づき、今の時代の武器＝AIを学ぶ。4ヶ月でAI・アプリ開発とビジネスを学び、やりたいことを実現まで持っていく。2027年4月オープン予定',done:'2027-04',doneWord:'オープン',prep:'準備中：オープンに向けて支度をしています',x:15.8,y:3,w:2,d:2,kind:'juku',pad:'#e9dcc2'},
  // 六日町商店街：大通りそのものが商店街（2026-12-06 社長：道のイルミと合体し、メインを道路の方に）。道の南側にお店が並び、西の入口に門。道の上のアーチがイルミ
  {id:'shop',area:'muika',name:'六日町商店街',sub:'大通りがそのまま商店街。お店の人と話せる・手伝える。冬は道の上のアーチにイルミネーション',x:12.3,y:9,w:13.4,d:2,kind:'street'},
- {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',hides:['p-urasa-3'],sub:'浦佐エリアの建物（説明文は準備中）',moved:true,x:29.3,y:3.6,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
+ {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',hides:['p-urasa-3'],sub:'元スーパー「ほていや」を再生した、Kirahoshi Local Design（KLD）の拠点。「食べる・働く・泊まる」が溶け合う場所。1Fは地元の食材を使う食堂、2Fはオフィス・コワーキング・中長期滞在の宿',moved:true,x:29.3,y:3.6,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
  {id:'urasa',area:'urasa',name:'浦佐駅',sign:'浦佐',sub:'上越新幹線の駅。遠くから来る人の入口',x:27.4,y:7.2,w:3.2,d:1.6,kind:'station',pad:'#ffd56b',moved:true,hides:['p-urasa-5']},// 2026-12-06 社長：新幹線の線路（大通り）をまたいだ北側、ホテイヤの手前に。道ぎわにホーム
  // スキー場（マップの外周の雪山。塩沢→浦佐が南→北なので、奥＝西、手前（川の向こう）＝東）
  {id:'kokusai',open:'2026-12-12',src:'https://jkokusai.co.jp/news/20260901/',onote:'',area:'shio',name:'上越国際スキー場',sub:'塩沢エリアのスキー場（説明文は準備中）',x:3.75,y:-6.5,w:4,d:4,kind:'ski',H:165,rw:105},
@@ -1030,7 +1030,7 @@ function clubSVG(pl,c){const {x,y,w,d}=pl,n=clubMembers(c.id).length,bx=x+.35,by
 const okCol=v=>/^#[0-9a-f]{6}$/i.test(v)?v:'#9aa0b5';
 // 最初からあるクラブ（運営が用意。共有データに無くても常に表示される）
 const FIXED_CLUBS=[
- {id:'c-dokusho',name:'読書会',mark:'本',col:'#8b5cf6',join:'open',about:'本を読んで語り合うクラブ（説明文は準備中）',plot:'p-muika-2',leader:'staff',nick:'運営',code:'',at:0,
+ {id:'c-dokusho',name:'読書会',mark:'本',col:'#8b5cf6',join:'open',about:'毎週月曜 9:00〜9:30、オンラインで読書をする会',plot:'p-muika-2',leader:'staff',nick:'運営',code:'',at:0,
   // 毎週の定例（社長より：毎週月曜 21:00〜21:30、ZoomのURLは毎週同じ）
   // zoom：ZoomのURLをここに入れる（空のあいだはボタンが「準備中」になる）
   // base：回数を数える基準。例 {date:'2026-12-07',n:12} ＝ 12月7日が第12回（空のあいだは「第◯回」を出さない）
