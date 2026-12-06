@@ -228,7 +228,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
   <pattern id="furrow" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-30) rotate(26)"><rect width="8" height="8" fill="#c08d58"/><rect width="8" height="3" fill="#a8743f"/></pattern>
  <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset=".45" stop-color="#ffc24d" stop-opacity=".35"/><stop offset="1" stop-color="#ffc24d" stop-opacity="0"/></radialGradient>
  </defs>
- <g id="world"><g id="ground"></g><g id="roadLo" pointer-events="none"></g><g id="builds"></g><g id="sites"></g><g id="night" pointer-events="none"></g><g id="illum"></g><g id="roadHi" pointer-events="none"></g><g id="flags"></g><g id="people"></g></g>
+ <g id="world"><g id="ground"></g><g id="roadLo" pointer-events="none"></g><g id="builds"></g><g id="sites"></g><g id="night" pointer-events="none"></g><g id="illum"></g><g id="roadHi" pointer-events="none"></g><g id="front"></g><g id="frontGlow" pointer-events="none" style="mix-blend-mode:screen"></g><g id="flags"></g><g id="people"></g></g>
  <g id="snow" class="snow"></g>
 </svg>
 
@@ -289,6 +289,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 <script>
 {
 const NX=36,NY=20,TW=64,TH=32,INK='#1f2340',CAP=200;
+const CALM=matchMedia('(prefers-reduced-motion: reduce)').matches;// 動きを減らす設定の人には、作業員などを止まった絵で
 const COLS=['#ff4f8b','#3b82f6','#ffc93c','#2fbf71','#8b5cf6','#ff8a3d','#14b8c4','#e11d48'];
 // 3つのエリア（x の範囲で分ける）
 const AREAS=[
@@ -299,16 +300,18 @@ const AREAS=[
 const areaCenter=id=>{const a=AREAS.find(q=>q.id===id);const ps=PLACES.filter(p=>p.area===id&&!isSki(p));if(!ps.length)return P((a.x0+a.x1)/2,5.5);const m=k=>ps.reduce((t,p)=>t+p[k]+(k==='x'?p.w:p.d)/2,0)/ps.length;return P(m('x'),m('y'))};
 const areaOf=x=>AREAS.find(a=>x>=a.x0&&x<a.x1)||AREAS[1];
 const PLACES=[
- {id:'goro',area:'shio',name:'五郎丸庵',sub:'五郎丸集落の古民家。泊まる・集まる・ごはん',x:2,y:3,w:2,d:2,kind:'kominka',pad:'#ffd56b'},
+ // 五郎丸庵：2026-12-06 社長の指示で、牧之通りの南側（反対側）の空き地 p-shio-7 の場所に建て直し（moved＝空き地の番号は元の場所で数える）
+ {id:'goro',area:'shio',name:'五郎丸庵',sub:'五郎丸集落の古民家。泊まる・集まる・ごはん',moved:true,hides:['p-shio-7'],x:3.6,y:12.7,w:2,d:2,kind:'kominka',pad:'#ffd56b'},
  {id:'nanrai',area:'muika',name:'minamirai',sub:'六日町エリアの拠点（説明文は準備中）',x:13,y:3,w:2,d:2,kind:'house2',pad:'#ffc2d6'},
  {id:'enraise',area:'muika',name:'EN.raise（エンレイズ）',sub:'学生団体。〜縁が、役割を育む場所〜　この地で生まれた「縁」をこれまで以上に強くし、新たな役割が生まれ、「育まれる」場所にしたいという想いが込められています。',x:14.5,y:12.5,w:2,d:2,kind:'enraise',pad:'#fff0a8'},
  // 兼続庵：2027年4月 完成予定（社長より。日にちは未定なので、4月に入ったら完成の絵に切り替える）
  {id:'kanetsugu',area:'muika',name:'兼続庵',sub:'EN.raiseの近くにできる建物。2027年4月完成予定（説明文は準備中）',done:'2027-04',x:14.5,y:15.6,w:2,d:2,kind:'kanetsugu',pad:'#e8dcc4'},
  // 松下村塾：2027年4月オープン予定（社長より。日にちは未定なので、4月に入ったらオープンの絵に切り替える）。空き地の番号が変わらない位置に置いている
  {id:'shoka',area:'muika',name:'松下村塾',sub:'六日町エリアの建物。2027年4月オープン予定（説明文は準備中）',done:'2027-04',doneWord:'オープン',prep:'準備中：オープンに向けて支度をしています',x:15.8,y:3,w:2,d:2,kind:'juku',pad:'#e9dcc2'},
- {id:'shop',area:'muika',name:'六日町商店街',sub:'お店の人と話せる・手伝える。冬はイルミネーション',x:20,y:3,w:3,d:2,kind:'shops',pad:'#9fd0f5'},
- {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',hides:['p-urasa-3'],sub:'浦佐エリアの建物（説明文は準備中）',x:29.3,y:5.4,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
- {id:'urasa',area:'urasa',name:'浦佐駅',sign:'浦佐',sub:'上越新幹線の駅。遠くから来る人の入口',x:27,y:11,w:3,d:1.6,kind:'station',pad:'#ffd56b'},
+ // 六日町商店街：大通りそのものが商店街（2026-12-06 社長：道のイルミと合体し、メインを道路の方に）。道の南側にお店が並び、西の入口に門。道の上のアーチがイルミ
+ {id:'shop',area:'muika',name:'六日町商店街',sub:'大通りがそのまま商店街。お店の人と話せる・手伝える。冬は道の上のアーチにイルミネーション',x:12.3,y:9,w:13.4,d:2,kind:'street'},
+ {id:'hoteiya',area:'urasa',name:'ホテイヤ',sign:'ホテイヤ',hides:['p-urasa-3'],sub:'浦佐エリアの建物（説明文は準備中）',moved:true,x:29.3,y:3.6,w:1.6,d:2,kind:'hoteiya',pad:'#ffe2b8'},
+ {id:'urasa',area:'urasa',name:'浦佐駅',sign:'浦佐',sub:'上越新幹線の駅。遠くから来る人の入口',x:27.4,y:7.2,w:3.2,d:1.6,kind:'station',pad:'#ffd56b',moved:true,hides:['p-urasa-5']},// 2026-12-06 社長：新幹線の線路（大通り）をまたいだ北側、ホテイヤの手前に。道ぎわにホーム
  // スキー場（マップの外周の雪山。塩沢→浦佐が南→北なので、奥＝西、手前（川の向こう）＝東）
  {id:'kokusai',open:'2026-12-12',src:'https://jkokusai.co.jp/news/20260901/',onote:'',area:'shio',name:'上越国際スキー場',sub:'塩沢エリアのスキー場（説明文は準備中）',x:3.75,y:-6.5,w:4,d:4,kind:'ski',H:165,rw:105},
  {id:'ishiuchi',open:'2026-12-18',src:'https://ishiuchi.or.jp/winter/',onote:'',area:'shio',name:'石打丸山スキー場',sub:'塩沢エリアのスキー場（説明文は準備中）',x:-1,y:-7,w:4,d:4,kind:'ski',H:175},
@@ -370,8 +373,10 @@ const DECOR=[];// 飾りの民家は一旦なし（すべて空き地）
 // 開拓予定地（イベントの日付に向けて工事が進む空き地）
 const inLot=(x,y)=>PLACES.concat(DECOR,PLOTS).some(p=>x+0.5>p.x-0.3&&x+0.5<p.x+p.w+0.3&&y+0.5>p.y-0.3&&y+0.5<p.y+p.d+0.3);
 const XROADS=[6,18,31],MAINY=9;
+// 空き地の番号を変えないための、動かした建物の元の場所（2026-12-06：商店街を大通りへ、浦佐駅を線路の横へ動かした。空いた所には木が生える）
+const OLD_SPOTS=[{x:20,y:3,w:3,d:2},{x:27,y:11,w:3,d:1.6},{x:2,y:3,w:2,d:2},{x:29.3,y:5.4,w:1.6,d:2}];// 商店街・浦佐駅・五郎丸庵・ホテイヤの元の場所
 const PLOTS=[];{const busy=(x0,y0,x1,y1)=>{for(let x=Math.floor(x0);x<=Math.floor(x1-.01);x++)for(let y=Math.floor(y0);y<=Math.floor(y1-.01);y++){if(x<0||y<0||x>=NX||y>=NY-1)return true;if(y===MAINY||XROADS.includes(x))return true}
-  return PLACES.some(p=>x0<p.x+p.w+.6&&x1>p.x-.6&&y0<p.y+p.d+.9&&y1>p.y-.6)};
+  return PLACES.filter(p=>p.kind!=='street'&&!p.moved).concat(OLD_SPOTS).some(p=>x0<p.x+p.w+.6&&x1>p.x-.6&&y0<p.y+p.d+.9&&y1>p.y-.6)};
  const cnt={};for(const a of AREAS)for(let y=.6;y<NY-2.4;y+=3)for(let x=a.x0+.5;x+2.2<=a.x1-.3;x+=3){if(busy(x,y,x+2.2,y+2.2))continue;cnt[a.id]=(cnt[a.id]||0)+1;PLOTS.push({id:`p-${a.id}-${cnt[a.id]}`,area:a.id,x,y,w:2.2,d:2.2,isPlot:true})}
  // 背の高い建物の後ろに隠れる空き地は出さない（hides に書いた番号。ほかの空き地の番号は変えない）
  const hid=new Set(PLACES.flatMap(p=>p.hides||[]));for(let i=PLOTS.length-1;i>=0;i--)if(hid.has(PLOTS[i].id))PLOTS.splice(i,1)}
@@ -391,7 +396,7 @@ g+=line(P(0,MAINY+.5),P(NX,MAINY+.5));for(const x of XROADS)g+=line(P(x+.5,0),P(
 // エリアの境界
 for(const a of AREAS.slice(1))g+=`<line x1="${P(a.x0,0)[0]}" y1="${P(a.x0,0)[1]}" x2="${P(a.x0,NY)[0]}" y2="${P(a.x0,NY)[1]}" stroke="${INK}" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" opacity=".55"/>`;
 // 区画の台
-for(const p of PLACES)if(!isSki(p))g+=poly([P(p.x-.2,p.y-.2),P(p.x+p.w+.2,p.y-.2),P(p.x+p.w+.2,p.y+p.d+.2),P(p.x-.2,p.y+p.d+.2)],p.pad,1.4);
+for(const p of PLACES)if(!isSki(p)&&p.pad)g+=poly([P(p.x-.2,p.y-.2),P(p.x+p.w+.2,p.y-.2),P(p.x+p.w+.2,p.y+p.d+.2),P(p.x-.2,p.y+p.d+.2)],p.pad,1.4);
 $('#ground').innerHTML=g;
 
 /* ---------- 建物 ---------- */
@@ -431,7 +436,7 @@ const DRAW={
   s+=sc.map(c=>`<line x1="${c[0]}" y1="${c[1]}" x2="${c[0]}" y2="${c[1]-42}" stroke="#ff8a3d" stroke-width="2.2"/>`).join('');
   for(const z of [18,38])s+=`<polyline points="${sc.map(c=>c[0]+','+(c[1]-z)).join(' ')}" fill="none" stroke="#ff8a3d" stroke-width="2"/>`;
   const [a,b]=P(x+.15,y+d+.25);s+=`<g transform="translate(${a},${b})"><line x1="0" y1="0" x2="0" y2="-30" stroke="${INK}" stroke-width="2"/><rect x="-26" y="-50" width="52" height="22" rx="4" fill="#fff" stroke="${INK}" stroke-width="1.4"/><text x="0" y="-35" font-size="10" text-anchor="middle" fill="${INK}">${doneLabel(p)}完成</text></g>`;
-  const [wx,wy]=P(x+w-.2,y+d+.15);s+=`<g transform="translate(${wx},${wy})"><ellipse rx="7" ry="3" fill="#1f234033"/><rect x="-5" y="-14" width="10" height="12" rx="3" fill="#ff8a3d" stroke="${INK}" stroke-width="1.2"/><circle cy="-19" r="6" fill="#ffe4cc" stroke="${INK}" stroke-width="1.2"/><path d="M-7,-20 A7,7 0 0 1 7,-20 Z" fill="#ffc93c" stroke="${INK}" stroke-width="1.2"/></g>`;
+  s+=worker(x+w-.2,y+d+.15,'ham',.2)+worker(x+.2,y+d+.35,'carry',1.3,1.4);
   return s},
  // 松下村塾：木造の平屋（瓦屋根）。オープン前は雨戸を閉めて「準備中」の札
  juku:p=>{const {x,y,w,d}=p,bx=x+.2,by=y+.35,bw=w-.4,bd=d-.7,op=isBuilt(p);
@@ -501,13 +506,37 @@ DRAW.ski=p=>{const m=mgeo(p),{pk,L,R,F}=m,op=skiState(p)!=='pre';let s=mount(m);
  for(let y=-1;y<=NY+2;y+=3.4)add(NX+2.4+rnd(),y+rnd(),.55);         // 東（低め）
 }
 for(const [i,h] of DECOR.entries())items.push({dep:h.x+h.w+h.y+h.d,svg:gable(h.x,h.y,h.w,h.d,16,16,{l:'#fbf7ef',r:'#ece4d4',roof:['#6b5a4c','#8a4b3a','#4f5d75'][i%3],rd:'#3d3a40'})+win(h.x+.3,h.y+h.d,.3,4,7,'#ffd27a')});
-{const g=PLACES.find(p=>p.id==='goro');if(g&&gMonth){const [a,b]=P(g.x+.35,g.y+g.d+.75),{m,n,first}=calInfo(gMonth),C={ok:'#6cc46a',ng:'#9aa0b5',yo:'#ff4f8b',kari:'#ffc93c',past:'#dcdfe6'};
+// 「◯月の空き」看板（2026-12-06 社長：大きさは元のまま、北側（右の壁）の窓の前に置いて目立たせる）。オレンジの見出し・太いふち・ふわふわ動く「空き◯日」の札
+// 隣の空き地の下に隠れないよう、手前の層（#front）に描く
+{const g=PLACES.find(p=>p.id==='goro');if(g&&gMonth){const [a,b]=P(g.x+g.w+.4,g.y+1),{m,n,first}=calInfo(gMonth),C={ok:'#2fbf71',ng:'#9aa0b5',yo:'#ff4f8b',kari:'#ffc93c',past:'#dcdfe6'};
+ const free=[...Array(n)].filter((_,k)=>calDay(gMonth,k+1)==='ok').length;
  let s=`<line x1="${a-20}" y1="${b}" x2="${a-20}" y2="${b-30}" stroke="#7a4b2e" stroke-width="3"/><line x1="${a+20}" y1="${b}" x2="${a+20}" y2="${b-30}" stroke="#7a4b2e" stroke-width="3"/>`;
- s+=`<rect x="${a-32}" y="${b-78}" width="64" height="54" rx="4" fill="#fff4df" stroke="${INK}" stroke-width="1.8"/><rect x="${a-32}" y="${b-78}" width="64" height="14" rx="4" fill="#7a4b2e" stroke="${INK}" stroke-width="1.8"/><text x="${a}" y="${b-67.5}" font-size="9" text-anchor="middle" fill="#fff">${m}月の空き</text>`;
+ s+=`<rect x="${a-32}" y="${b-78}" width="64" height="54" rx="4" fill="#fffdf6" stroke="${INK}" stroke-width="2.4"/><rect x="${a-32}" y="${b-78}" width="64" height="14" rx="4" fill="#ff8a3d" stroke="${INK}" stroke-width="2.4"/><text x="${a}" y="${b-67.5}" font-size="9" font-weight="800" text-anchor="middle" fill="#fff">${m}月の空き</text>`;
  for(let dd=1;dd<=n;dd++){const i=first+dd-1,cx=a-28+(i%7)*8.2,cy=b-61+Math.floor(i/7)*7;s+=`<rect x="${cx.toFixed(1)}" y="${cy}" width="6.4" height="5.4" rx="1.2" fill="${C[calDay(gMonth,dd)]}"/>`}
- items.push({dep:g.x+g.y+g.d+1.2,svg:`<g class="place" data-id="goro" style="cursor:pointer" aria-label="五郎丸庵の利用状況">${s}</g>`})}}
-for(const p of PLACES)items.push({dep:isSki(p)?mDep(p.x+p.w/2,p.y+p.d/2):p.x+p.w+p.y+p.d,svg:`<g class="place" data-id="${p.id}" style="cursor:pointer">${DRAW[p.kind](p)}</g>`});
-for(let x=0;x<NX;x++)for(let y=0;y<NY;y++){if(isRoad(x,y)||isRiver(x,y)||isField(x,y)||inLot(x,y)||isRoad(x+1,y)||isRoad(x,y+1)||isRoad(x-1,y)||isRoad(x,y-1))continue;
+ if(free){const t=`空き${free}日`,w=t.length*9+10;
+  s+=`<g>${CALM?'':`<animateTransform attributeName="transform" type="translate" values="0,0;0,-3;0,0" dur="1.6s" repeatCount="indefinite"/>`}<rect x="${a+14-w/2}" y="${b-92}" width="${w}" height="16" rx="8" fill="#ff4f8b" stroke="${INK}" stroke-width="1.6"/><text x="${a+14}" y="${b-80.5}" font-size="9" font-weight="800" text-anchor="middle" fill="#fff">${t}</text></g>`}
+ items.push({front:true,dep:g.x+g.y+g.d+1.2,svg:`<g class="place" data-id="goro" style="cursor:pointer" aria-label="五郎丸庵の${m}月の空き（空き${free}日）">${s}</g>`})}}
+// 道のすぐ南（手前）に面した建物は、道の上の工事・アーチ・新幹線より手前に見えるよう #front に描く（2026-12-06）
+const FRONT=new Set([]),fronts=[];
+// 六日町商店街（大通り）：道の南側に並ぶお店と、西の入口の門。道の上のアーチ（イルミ）は ROADWORKS の arch が描く
+const STREET_SHOPS=[13.5,14.9,16.3,19.5,20.9,22.3,23.7].map((x,i)=>({x,y:MAINY+1.15,w:1.15,d:.85,h:[20,24,18,22,20,24,19][i],c:[['#ff4f8b','#ffd1e1'],['#14b8c4','#c9f2f5'],['#ffc93c','#fff0c2'],['#3f9b6a','#d4f0dd'],['#8b5cf6','#e4dafc'],['#ff8a3d','#ffe1cc'],['#3b82f6','#d6e6ff']][i],m:['菓','本','米','茶','花','酒','魚'][i]}));
+function streetShop(s){const {x,y,w,d,h,c}=s;let o=box(x,y,w,d,h,'#fff','#e8eaf3','#f4f4f8');
+ o+=poly([P(x,y+d,h),P(x+w,y+d,h),P(x+w,y+d+.3,h-9),P(x,y+d+.3,h-9)],c[0]);
+ for(const k of [.25,.6])o+=poly([P(x+w*k,y+d,h),P(x+w*k+w*.15,y+d,h),P(x+w*k+w*.15,y+d+.3,h-9),P(x+w*k,y+d+.3,h-9)],'#fff',1);
+ o+=win(x+.12,y+d,w-.5,2,h-14,c[1])+win(x+w-.32,y+d,.22,0,h-12,'#7a4b2e');
+ const [a,b]=P(x+w/2,y+d/2,h);o+=`<rect x="${a-9}" y="${b-21}" width="18" height="17" rx="3" fill="${c[0]}" stroke="${INK}" stroke-width="1.3"/><text x="${a}" y="${b-8.5}" font-size="11" font-weight="800" text-anchor="middle" fill="#fff">${s.m}</text>`;return o}
+function streetGate(p){const gx=p.x+.15,A=P(gx,MAINY+.05),B=P(gx,MAINY+.95),H=58;let o='';
+ for(const q of [A,B])o+=`<line x1="${q[0]}" y1="${q[1]}" x2="${q[0]}" y2="${q[1]-H}" stroke="#7a4b2e" stroke-width="4.5" stroke-linecap="round"/>`;
+ o+=`<line x1="${A[0]}" y1="${A[1]-H+4}" x2="${B[0]}" y2="${B[1]-H+4}" stroke="#7a4b2e" stroke-width="4"/>`;
+ return o}// 門の看板（名前）は、ほかの札と重ならないように PLABELS で出す
+for(const p of PLACES){
+ if(p.kind==='street'){const g=s=>`<g class="place" data-id="${p.id}" style="cursor:pointer">${s}</g>`;
+  for(const s of STREET_SHOPS)fronts.push({dep:s.x+s.w+s.y+s.d,svg:g(streetShop(s))});
+  items.push({dep:p.x+MAINY+1.2,svg:g(streetGate(p))});continue}
+ if(FRONT.has(p.id)){fronts.push({dep:p.x+p.w+p.y+p.d,svg:`<g class="place" data-id="${p.id}" style="cursor:pointer">${DRAW[p.kind](p)}</g>`});continue}
+ items.push({dep:isSki(p)?mDep(p.x+p.w/2,p.y+p.d/2):p.x+p.w+p.y+p.d,svg:`<g class="place" data-id="${p.id}" style="cursor:pointer">${DRAW[p.kind](p)}</g>`})}
+const frontLot=(x,y)=>(y>=MAINY+1&&y<=MAINY+3&&x>=12&&x<26)||PLACES.some(p=>FRONT.has(p.id)&&x>=Math.floor(p.x)-1&&x<p.x+p.w+1&&y>=MAINY+1&&y<p.y+p.d+1.5);
+for(let x=0;x<NX;x++)for(let y=0;y<NY;y++){if(frontLot(x,y)||isRoad(x,y)||isRiver(x,y)||isField(x,y)||inLot(x,y)||isRoad(x+1,y)||isRoad(x,y+1)||isRoad(x-1,y)||isRoad(x,y-1))continue;
  const edge=x===0||y===0||x===NX-1||y===NY-2;if(rnd()<(edge?.75:.2))items.push({dep:x+y+1,svg:tree(x+.5,y+.5,.8+rnd()*.35)});}
 for(const a of AREAS){const [sx,sy]=P((a.x0+a.x1)/2,-.9);const w=a.name.length*24+44;
  items.push({dep:-1,svg:`<g class="area" data-area="${a.id}" style="cursor:pointer"><line x1="${sx}" y1="${sy}" x2="${sx}" y2="${sy-26}" stroke="${INK}" stroke-width="3"/><rect x="${sx-w/2}" y="${sy-66}" width="${w}" height="44" rx="14" fill="#ffc93c" stroke="${INK}" stroke-width="2.5"/><text x="${sx}" y="${sy-36}" font-size="22" text-anchor="middle" fill="${INK}">${a.name}</text></g>`})}
@@ -515,7 +544,9 @@ for(const a of AREAS){const [sx,sy]=P((a.x0+a.x1)/2,-.9);const w=a.name.length*2
 for(const [t,x,y,c] of [['北',NX+.9,NY/2,'#e11d48'],['東',NX/2,NY+.5,INK],['南',-1.6,NY/2+3,INK],['西',12.5,-1.7,INK]]){const [a,b]=P(x,y);
  items.push({dep:1e4,svg:`<g pointer-events="none" aria-hidden="true"><circle cx="${a}" cy="${b-18}" r="19" fill="#fff" stroke="${c}" stroke-width="3"/><text x="${a}" y="${b-11}" font-size="21" font-weight="800" text-anchor="middle" fill="${c}">${t}</text></g>`})}
 items.sort((a,b)=>a.dep-b.dep);
-$('#builds').innerHTML=items.map(i=>i.svg).join('');
+fronts.push(...items.filter(i=>i.front));
+$('#builds').innerHTML=items.filter(i=>!i.front).map(i=>i.svg).join('');
+fronts.sort((a,b)=>a.dep-b.dep);$('#front').innerHTML=fronts.map(i=>i.svg).join('');
 
 /* ---------- 視点（ドラッグ・ズーム） ---------- */
 const svg=$('#map');let vb={x:-500,y:-140,w:1000,h:720};
@@ -604,12 +635,16 @@ function dayNight(){const ms=dnNow(),alt=sunAlt(ms),j=new Date(ms+9*36e5),h=j.ge
  $('#clock').className='pill'+(alt<-6?' night':alt<6?' dusk':'');$('#clock').title=`南魚沼のいまの時刻（${ph}）`;
  const key=dark.toFixed(2)+warm.toFixed(2);if(key===dayKey)return;dayKey=key;
  let g=`<rect x="-6000" y="-6000" width="12000" height="12000" fill="#ff7a2e" opacity="${(warm*.24).toFixed(3)}"/><rect x="-6000" y="-6000" width="12000" height="12000" fill="#0d1a4a" opacity="${(dark*.55).toFixed(3)}"/>`;
- if(dark>.15){const o=Math.min(1,(dark-.15)/.5).toFixed(2);
+ let fg='';if(dark>.15){const o=Math.min(1,(dark-.15)/.5).toFixed(2);
   for(const p of PLACES){if(isSki(p)){const [a,b]=P(p.x+p.w/2,p.y+p.d/2);g+=`<ellipse cx="${a}" cy="${b-(p.H||120)*.55}" rx="70" ry="40" fill="url(#glow)" opacity="${o*.6}"/>`;continue}
    if(!isBuilt(p))continue;// 建物の正面と右の壁に窓明かり、足もとに光だまり
+   const fr=p.kind==='street'||FRONT.has(p.id);
+   for(const p0 of p.kind==='street'?STREET_SHOPS:[p]){const p=p0;
    const [a,b]=P(p.x+p.w*.45,p.y+p.d,14),[c,e]=P(p.x+p.w,p.y+p.d*.5,14),[f,k]=P(p.x+p.w/2,p.y+p.d+.4);
-   g+=`<g style="mix-blend-mode:screen" opacity="${o}"><ellipse cx="${f}" cy="${k}" rx="${40+p.w*10}" ry="${18+p.w*4}" fill="url(#glow)" opacity=".7"/><circle cx="${a}" cy="${b}" r="22" fill="url(#glow)"/><circle cx="${c}" cy="${e}" r="18" fill="url(#glow)"/></g>`}}
- $('#night').innerHTML=g}
+   const gl=`<g${fr?'':' style="mix-blend-mode:screen"'} opacity="${o}"><ellipse cx="${f}" cy="${k}" rx="${40+p.w*10}" ry="${18+p.w*4}" fill="url(#glow)" opacity=".7"/><circle cx="${a}" cy="${b}" r="22" fill="url(#glow)"/><circle cx="${c}" cy="${e}" r="18" fill="url(#glow)"/></g>`;if(fr)fg+=gl;else g+=gl}}}
+ $('#night').innerHTML=g;$('#frontGlow').innerHTML=fg;
+ // 手前の層（#front）は夜の暗さの上にあるので、同じくらい暗くする
+ $('#front').style.filter=dark>0||warm>0?`brightness(${(1-dark*.5).toFixed(3)}) sepia(${(warm*.25).toFixed(3)})`:''}
 dayNight();setInterval(dayNight,20000);
 let order=0,last=performance.now();var still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function loop(t){const dt=Math.min(.1,(t-last)/1000);last=t;tick(dt);if(!still)snowDraw();
@@ -805,9 +840,9 @@ function siteSVG(pl){{const c=clubAt(pl);if(c)return clubSVG(pl,c)}const ev=plot
    s+=`<path d="M${m-4},${n} V${T} M${m+4},${n} V${T}" stroke="${INK}" stroke-width="1.6"/><path d="${lat}" stroke="#e0a800" stroke-width="1.4" fill="none"/>`+
    `<rect x="${m-30}" y="${T-6}" width="104" height="7" fill="#ffc93c" stroke="${INK}" stroke-width="1.4"/><rect x="${m-30}" y="${T-2}" width="14" height="12" fill="#55607a" stroke="${INK}" stroke-width="1.2"/>`+
    `<line x1="${m+62}" y1="${T+1}" x2="${m+62}" y2="${T+40}" stroke="${INK}" stroke-width="1.2"/><rect x="${m+56}" y="${T+40}" width="12" height="8" fill="#9aa0b5" stroke="${INK}" stroke-width="1.2"/>`}
-  const [wx,wy]=P(x+w-.25,y+d+.15);s+=`<g transform="translate(${wx},${wy})"><ellipse rx="7" ry="3" fill="#1f234033"/><rect x="-5" y="-14" width="10" height="12" rx="3" fill="#ff8a3d" stroke="${INK}" stroke-width="1.2"/><circle cy="-19" r="6" fill="#ffe4cc" stroke="${INK}" stroke-width="1.2"/><path d="M-7,-20 A7,7 0 0 1 7,-20 Z" fill="#ffc93c" stroke="${INK}" stroke-width="1.2"/></g>`}
+  {const ph=(pl.id.length*.37+(+pl.id.replace(/\D/g,'')||0)*.53)%1.4;s+=worker(x+w-.25,y+d+.15,pr<.25?'dig':'ham',ph)+worker(x+.15,y+d+.3,'carry',ph+.8,1.3)}}
  return `<g class="plot" data-plot="${pl.id}" style="cursor:pointer">${s}</g>`}
-function renderSites(){$('#sites').innerHTML=PLOTS.map(siteSVG).join('');renderIllum();renderRoads();drawLabels();
+let sitesHtml='',flagsHtml='';function renderSites(){{const h=PLOTS.map(siteSVG).join('');if(h!==sitesHtml){sitesHtml=h;$('#sites').innerHTML=h}}renderIllum();renderRoads();drawLabels();
  if(openId==='shop'&&$('#iCount')){const lit=Date.now()>=+startOf(ILLUM);$('#iCount').textContent=lit?(isToday(ILLUM)?'今日点灯！':'点灯中'):'点灯まで あと '+left(ILLUM);$('#iBar').style.width=(lit?100:prog(ILLUM)*100).toFixed(1)+'%'}
  {const p=PLACES.find(q=>q.id===openId);if(p&&isSki(p)&&$('#sCount')){const st=skiState(p);$('#sCount').textContent=st==='pre'?'オープンまで あと '+fmtLeft(skiAt(p)-Date.now()):st==='today'?'今日オープン！':'営業中';$('#sBar').style.width=(st==='pre'?skiProg(p)*100:100).toFixed(1)+'%'}}
  if(openId?.startsWith('club:'))for(const el of document.querySelectorAll('#pb [data-cd]')){const e=events.find(q=>q.id===el.dataset.cd);if(e?.plot)el.textContent=isToday(e)?'今日開催！':`${md(e)} ${e.time||''}　あと${left(e)}`}
@@ -983,7 +1018,8 @@ function illum(p,frac,lit){const {x,y,w,d}=p,BC=['#ffe58a','#ff8fb8','#8fe3ff','
   s+=`<g transform="translate(${lx},${ly})"><rect x="-14" y="-10" width="28" height="10" rx="2" fill="#ffc93c" stroke="${INK}" stroke-width="1.4"/><circle cx="-8" cy="1" r="3" fill="${INK}"/><circle cx="8" cy="1" r="3" fill="${INK}"/><line x1="0" y1="-10" x2="10" y2="-40" stroke="${INK}" stroke-width="2.4"/><rect x="4" y="-50" width="16" height="10" fill="#ff8a3d" stroke="${INK}" stroke-width="1.2"/><circle cx="12" cy="-57" r="4.5" fill="#ffe4cc" stroke="${INK}" stroke-width="1"/><path d="M7,-58 A5,5 0 0 1 17,-58Z" fill="#ffc93c" stroke="${INK}" stroke-width="1"/></g>`}
  return s}
 let illumKey='';
-function renderIllum(){const p=PLACES.find(q=>q.id==='shop');if(!p)return;const lit=Date.now()>=+startOf(ILLUM),fr=lit?1:prog(ILLUM),key=lit+':'+Math.floor(fr*36);
+function renderIllum(){return;// 2026-12-06：商店街を大通りに合体したので、イルミは道の上のアーチ（ROADWORKS の arch）だけ
+ const p=PLACES.find(q=>q.id==='shop');if(!p)return;const lit=Date.now()>=+startOf(ILLUM),fr=lit?1:prog(ILLUM),key=lit+':'+Math.floor(fr*36);
  if(key!==illumKey){illumKey=key;$('#illum').innerHTML=illum(p,fr,lit)}}
 
 /* ---------- 道の真ん中の工事（2026-12-06 社長）：塩沢＝牧之通り、六日町＝商店街のイルミ、浦佐＝新幹線の線路 ---------- */
@@ -991,20 +1027,30 @@ function renderIllum(){const p=PLACES.find(q=>q.id==='shop');if(!p)return;const 
 // 牧之通り：2週間後（12/20）／イルミ：六日町商店街のイルミと同じ工事期間（12/5〜12/19 点灯）／新幹線：1か月後（2027/1/6）
 const ROADWORKS=[
  {id:'bokushi',area:'shio',name:'牧之通り',kind:'stone',x0:.3,x1:11.7,date:'2026-12-20',at:+new Date(2026,11,6),word:'完成'},
- {id:'ilstreet',area:'muika',name:'商店街のイルミ',kind:'arch',x0:12.3,x1:25.7,date:ILLUM.date,at:ILLUM.at,word:'点灯'},
- {id:'shinkansen',area:'urasa',name:'新幹線の線路',kind:'rail',x0:26.3,x1:35.7,date:'2027-01-06',at:+new Date(2026,11,6),word:'開通'}
+ {id:'ilstreet',area:'muika',name:'商店街のイルミ',place:'shop',kind:'arch',x0:12.3,x1:25.7,date:ILLUM.date,at:ILLUM.at,word:'点灯'},
+ {id:'shinkansen',area:'urasa',name:'新幹線の線路',kind:'rail',lx:34,x0:26.3,x1:35.7,date:'2027-01-06',at:+new Date(2026,11,6),word:'開通'}
 ];
 const rwDone=r=>Date.now()>=+startOf(r);
 const RY0=MAINY+.1,RY1=MAINY+.9,RYC=MAINY+.5;
 const band=(x0,x1,y0,y1,f,sw=.8)=>poly([P(x0,y0),P(x1,y0),P(x1,y1),P(x0,y1)],f,sw);
 const seg=(a,b,c,w)=>`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
 function cone(x,y){const [a,b]=P(x,y);return `<g transform="translate(${a.toFixed(1)},${b.toFixed(1)})"><ellipse rx="6" ry="2.6" fill="#1f234033"/><path d="M-5,0 L0,-15 L5,0Z" fill="#ff8a3d" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><path d="M-3,-6 L3,-6 L2.2,-9 L-2.2,-9Z" fill="#fff"/></g>`}
-function worker(x,y){const [a,b]=P(x,y);return `<g transform="translate(${a.toFixed(1)},${b.toFixed(1)})"><ellipse rx="7" ry="3" fill="#1f234033"/><rect x="-5" y="-14" width="10" height="12" rx="3" fill="#ff8a3d" stroke="${INK}" stroke-width="1.2"/><circle cy="-19" r="6" fill="#ffe4cc" stroke="${INK}" stroke-width="1.2"/><path d="M-7,-20 A7,7 0 0 1 7,-20 Z" fill="#ffc93c" stroke="${INK}" stroke-width="1.2"/></g>`}
+// 作業員（2026-12-06 社長：工事中は作業員が動いて作業しているように）
+// how：'ham'＝金づちを振る／'dig'＝スコップで掘る／'carry'＝資材をかついで行ったり来たり（walk＝歩く幅（マス）、dir＝'x'か'y'の向き）
+// ph：動きのずれ（秒）。同じ動きの人がそろわないように。動きを減らす設定の人には止まった絵
+function worker(x,y,how='ham',ph=0,walk=1.2,dir='x'){const [a,b]=P(x,y),B=`begin="-${ph.toFixed(2)}s" repeatCount="indefinite"`,an=s=>CALM?'':s;
+ const body=`<ellipse rx="7" ry="3" fill="#1f234033"/><line x1="-2.5" y1="-2" x2="-2.5" y2="1" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><line x1="2.5" y1="-2" x2="2.5" y2="1" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><rect x="-5" y="-14" width="10" height="12" rx="3" fill="#ff8a3d" stroke="${INK}" stroke-width="1.2"/><line x1="-5" y1="-8" x2="5" y2="-8" stroke="#fff" stroke-width="1.6"/><circle cy="-19" r="6" fill="#ffe4cc" stroke="${INK}" stroke-width="1.2"/><path d="M-7,-20 A7,7 0 0 1 7,-20 Z" fill="#ffc93c" stroke="${INK}" stroke-width="1.2"/>`;
+ let s='';
+ if(how==='carry'){const [dx,dy]=dir==='x'?[walk*TW/2,walk*TH/2]:[-walk*TW/2,walk*TH/2],T=(3+walk*1.6).toFixed(1);
+  s=`<g>${an(`<animateTransform attributeName="transform" type="translate" values="0,0;${dx.toFixed(1)},${dy.toFixed(1)};0,0" keyTimes="0;.5;1" dur="${T}s" ${B}/>`)}<g>${an(`<animateTransform attributeName="transform" type="scale" values="1 1;-1 1" calcMode="discrete" dur="${T}s" ${B}/>`)}<g>${an(`<animateTransform attributeName="transform" type="translate" values="0,0;0,-1.6;0,0" dur=".42s" ${B}/>`)}${body}<rect x="-14" y="-27" width="24" height="5" rx="1.5" fill="#c98a4b" stroke="${INK}" stroke-width="1.1" transform="rotate(-8)"/><line x1="4" y1="-12" x2="2" y2="-24" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></g></g></g>`}
+ else if(how==='dig'){s=`<ellipse cx="9" cy="1" rx="6" ry="2.6" fill="#a8743f" stroke="${INK}" stroke-width="1"/><g>${an(`<animateTransform attributeName="transform" type="translate" values="0,0;0,2;0,0" dur="1s" ${B}/>`)}${body}<g>${an(`<animateTransform attributeName="transform" type="rotate" values="-25 3 -10;30 3 -10;-25 3 -10" keyTimes="0;.45;1" dur="1s" ${B}/>`)}<line x1="3" y1="-10" x2="11" y2="2" stroke="#7a4b2e" stroke-width="2.2" stroke-linecap="round"/><path d="M9,0 l5,3 l-2,4 l-5,-3z" fill="#9aa0aa" stroke="${INK}" stroke-width="1"/></g>${an(`<circle cx="12" cy="-2" r="1.6" fill="#a8743f"><animate attributeName="cy" values="0;-12;0" keyTimes="0;.6;1" dur="1s" ${B}/><animate attributeName="opacity" values="0;1;0" dur="1s" ${B}/></circle>`)}</g>`}
+ else{s=`<g>${an(`<animateTransform attributeName="transform" type="translate" values="0,0;0,1.5;0,0" dur=".7s" ${B}/>`)}${body}<g>${an(`<animateTransform attributeName="transform" type="rotate" values="-70 4 -11;15 4 -11;-70 4 -11" keyTimes="0;.35;1" dur=".7s" ${B}/>`)}<line x1="4" y1="-11" x2="13" y2="-11" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/><rect x="11" y="-15" width="5" height="8" rx="1" fill="#55607a" stroke="${INK}" stroke-width="1"/></g>${an(`<path d="M17,-2 l2,-4 l1,4 l4,-1 l-3,3" fill="none" stroke="#ffc93c" stroke-width="1.6" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;0;1;0" keyTimes="0;.3;.4;1" dur=".7s" ${B}/></path>`)}</g>`}
+ return `<g transform="translate(${a.toFixed(1)},${b.toFixed(1)})" pointer-events="none">${s}</g>`}
 // 通せんぼの柵（道を横切る、黄色と黒のしま）
 function barrier(x){const A=P(x,RY0,0),B=P(x,RY1,0);let s='';for(const q of [A,B])s+=seg(q,[q[0],q[1]-13],INK,2);
  const a=[A[0],A[1]-13],b=[B[0],B[1]-13];s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffc93c" stroke-width="5"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${INK}" stroke-width="5" stroke-dasharray="4 4"/>`;return s}
 // 共通：工事中の飾り（両端の柵・作業の先頭のコーンと作業員）
-function rwSite(r,fx){return barrier(r.x0)+barrier(r.x1)+cone(fx+.15,RY0+.12)+cone(fx+.15,RY1-.12)+worker(fx+.55,RYC)}
+function rwSite(r,fx){const cx=Math.max(r.x0+.4,fx-2);return barrier(r.x0)+barrier(r.x1)+cone(fx+.15,RY0+.12)+cone(fx+.15,RY1-.12)+worker(fx+.55,RYC+.1,'ham',0)+worker(Math.max(r.x0+.5,fx-.5),RY0+.15,'dig',.5)+worker(cx,RY1-.15,'carry',1.1,Math.min(1.6,Math.max(.6,fx-cx-.3)))}
 const RW={
  // 牧之通り：雁木通り（2026-12-06 社長の写真より）。道の両側に、雪の積もった木の雁木（屋根つきの歩道）と、奥（北側）に黒い瓦屋根の町家が並ぶ。できた所から順に建つ
  stone:(r,fr,done)=>{const fx=r.x0+(r.x1-r.x0)*fr,YN=MAINY,YS=MAINY+1,SN=YN+.3,SS=YS-.28;let lo='',hi='';
@@ -1039,31 +1085,39 @@ const RW={
   for(const x of xs){const A=P(x,RY0),B=P(x,RY1),H=46,a=[A[0],A[1]-H],b=[B[0],B[1]-H],c=[(a[0]+b[0])/2,(a[1]+b[1])/2-22];
    hi+=seg(A,a,INK,2.4)+seg(B,b,INK,2.4)+`<path d="M${a[0]},${a[1]} Q${c[0]},${c[1]} ${b[0]},${b[1]}" stroke="${INK}" stroke-width="1.4" fill="none"/>`;
    for(let k=0;k<9;k++){const t=k/8,u=1-t;hi+=bulb(u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1])}}
-  if(!done){const fx=xs[Math.min(xs.length-1,Math.floor(fr*xs.length))];hi+=barrier(r.x0)+barrier(r.x1)+cone(fx+.5,RY0+.12)+cone(fx+.5,RY1-.12)+worker(fx+.9,RYC)}
+  if(!done){const fx=xs[Math.min(xs.length-1,Math.floor(fr*xs.length))];hi+=barrier(r.x0)+barrier(r.x1)+cone(fx+.5,RY0+.12)+cone(fx+.5,RY1-.12)+worker(fx+.9,RYC,'ham',.2)+worker(Math.max(r.x0+.4,fx-1.4),RY1-.15,'carry',.9,1.2)}
   return {lo,hi}},
  // 新幹線の線路：砂利→まくら木→レール。開通したら新幹線がとまっている
- rail:(r,fr,done)=>{const fx=r.x0+(r.x1-r.x0)*fr;let lo=band(r.x0,r.x1,RY0+.06,RY1-.06,'#b9b4ab',.8),hi='';
+ rail:(r,fr,done)=>{const fx=r.x0+(r.x1-r.x0)*fr,st=PLACES.find(q=>q.id==='urasa');let lo=band(r.x0,r.x1,RY0+.06,RY1-.06,'#b9b4ab',.8),hi='';
+  // 浦佐駅のホーム（線路の北側、駅の前）。黄色い点字ブロックの線
+  if(st){lo+=band(st.x,st.x+st.w,st.y+st.d-.25,RY0+.04,'#dfe2ea',1.2)+seg(P(st.x+.05,RY0-.06),P(st.x+st.w-.05,RY0-.06),'#ffc93c',2.6)}
   for(let x=r.x0+.12;x<fx;x+=.3)lo+=seg(P(x,RY0+.14),P(x,RY1-.14),'#7a4b2e',3);
   if(fx>r.x0)for(const y of [RYC-.17,RYC+.17])lo+=seg(P(r.x0,y),P(fx,y),'#5a6070',2.2);
-  if(done){const tx=27.6,L=3.4,y0=RYC-.22,w=.44;
-   hi+=box(tx,y0,L,w,15,'#ffffff','#e6e8f5','#f4f6fb');
-   hi+=poly([P(tx,y0+w,5),P(tx+L,y0+w,5),P(tx+L,y0+w,8),P(tx,y0+w,8)],'#3b82f6',.8)+poly([P(tx,y0+w,8),P(tx+L,y0+w,8),P(tx+L,y0+w,9.5),P(tx,y0+w,9.5)],'#c98a4b',.6);
-   for(let i=0;i<7;i++)hi+=win(tx+.35+i*.42,y0+w,.24,10,3.4,'#2a3354');
-   hi+=poly([P(tx+L,y0,0),P(tx+L+.7,y0+w/2,0),P(tx+L,y0+w,0),P(tx+L,y0+w,15),P(tx+L,y0,15)],'#fff',1.2)+poly([P(tx+L,y0+w,8),P(tx+L+.7,y0+w/2,2),P(tx+L,y0+w,5)],'#3b82f6',.8)}
+  if(done){const tx=st?st.x:27.6,L=st?st.w:3.4,y0=RYC-.22,w=.44;let tr='';// 開通後の新幹線（駅舎は #front なので、駅舎の奥に見える）
+   tr+=box(tx,y0,L,w,15,'#ffffff','#e6e8f5','#f4f6fb');
+   tr+=poly([P(tx,y0+w,5),P(tx+L,y0+w,5),P(tx+L,y0+w,8),P(tx,y0+w,8)],'#3b82f6',.8)+poly([P(tx,y0+w,8),P(tx+L,y0+w,8),P(tx+L,y0+w,9.5),P(tx,y0+w,9.5)],'#c98a4b',.6);
+   for(let i=0;i<7;i++)tr+=win(tx+.35+i*.42,y0+w,.24,10,3.4,'#2a3354');
+   tr+=poly([P(tx+L,y0,0),P(tx+L+.7,y0+w/2,0),P(tx+L,y0+w,0),P(tx+L,y0+w,15),P(tx+L,y0,15)],'#fff',1.2)+poly([P(tx+L,y0+w,8),P(tx+L+.7,y0+w/2,2),P(tx+L,y0+w,5)],'#3b82f6',.8);return {lo,hi,train:tr}}
   else hi+=rwSite(r,fx);
   return {lo,hi}}
 };
 let roadKey='';
 function renderRoads(){const st=ROADWORKS.map(r=>{const d=rwDone(r);return {r,d,fr:d?1:prog(r)}}),key=st.map(o=>o.d+':'+Math.floor(o.fr*200)).join('|');
- if(key===roadKey)return;roadKey=key;let lo='',hi='';for(const o of st){const q=RW[o.r.kind](o.r,o.fr,o.d);lo+=q.lo;hi+=q.hi}
+ if(key===roadKey)return;roadKey=key;let lo='',hi='',tr='';for(const o of st){const q=RW[o.r.kind](o.r,o.fr,o.d);lo+=q.lo;hi+=q.hi;hi+=q.train||''}
  $('#roadLo').innerHTML=lo;$('#roadHi').innerHTML=hi}
 
 /* ---------- 文字ラベル：重ならないように並べる ---------- */
 const tw=(t,fs)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)<256?fs*.62:fs),0);
-const FLAGH={juku:52,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,plaza:56,field:30,camp:32};
-const PLABELS=PLACES.map(p=>{const [a,b]=isSki(p)?(m=>[m.bx,m.F[1]+2])(mgeo(p)):P(p.x+p.w+.2,p.y+p.d+.2),w=tw(p.name,13)+24;
+const FLAGH={street:70,juku:52,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,plaza:56,field:30,camp:32};
+const PLABELS=PLACES.filter(p=>p.kind==='street').map(p=>{const gx=p.x+.15,A=P(gx,MAINY+.05),B=P(gx,MAINY+.95),a=(A[0]+B[0])/2,b=(A[1]+B[1])/2-56,w=tw(p.name,13)+26;// 商店街：入口の門の上の看板
+ return {cx:a,top:b-26,w,h:26,pri:3,cls:'place',key:`data-id="${p.id}"`,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="26" rx="7" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+18}" font-size="13" font-weight="800" text-anchor="middle" fill="#fff">${esc(p.name)}</text>`}}).concat(PLACES.filter(p=>p.kind!=='street').map(p=>{const [a,b]=isSki(p)?(m=>[m.bx,m.F[1]+2])(mgeo(p)):P(p.x+p.w+.2,p.y+p.d+.2),w=tw(p.name,13)+24;
  return {cx:a,top:b+4,w,h:24,pri:3,cls:'place',key:`data-id="${p.id}"`,ax:a,ay:b,
-  body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="24" rx="12" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+17}" font-size="13" text-anchor="middle" fill="${INK}">${esc(p.name)}</text>`}});
+  body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="24" rx="12" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+17}" font-size="13" text-anchor="middle" fill="${INK}">${esc(p.name)}</text>`}}));
+// カウントダウンの札（2026-12-06 整理：1行＋細いバーの小さい札。秒は出さず、1日を切ったら時間・分）
+const leftS=ms=>{const t=Math.max(0,ms),d=Math.floor(t/DAY),h=Math.floor(t/36e5),m=Math.ceil(t/6e4);return d?`${d}日`:h?`${h}時間`:`${m}分`};
+const mdS=e=>{const t=startOf(e);return t?`${t.getMonth()+1}/${t.getDate()}`:''};
+function cdItem(a,b,t,pr,bc,cls,key){const w=Math.round(tw(t,12)+26);
+ return {cx:a,top:b-30,w,h:30,pri:2,cls,key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="30" rx="10" fill="${INK}"/><text x="${X+w/2}" y="${Y+17}" font-size="12" text-anchor="middle" fill="#fff">${esc(t)}</text><rect x="${X+10}" y="${Y+22}" width="${w-20}" height="4" rx="2" fill="#3a4070"/><rect x="${X+10}" y="${Y+22}" width="${((w-20)*pr).toFixed(1)}" height="4" rx="2" fill="${bc}"/>`}}
 function flagItems(){const out=[];
  for(const p of PLACES){const ev=events.filter(e=>e.place===p.id);if(!ev.length)continue;
   const top=ev[0],[a,b]=P(p.x+p.w/2,p.y+p.d/2,(p.H||FLAGH[p.kind])+30),t=top.title.length>11?top.title.slice(0,11)+'…':top.title,w=tw(t,12.5)+38,c=count(top.id),bd=c?'+'+c+'人':ev.length>1?ev.length+'件':'';
@@ -1075,21 +1129,22 @@ function siteItems(){const out=[];
  for(const pl of PLOTS){const ev=plotEv(pl);if(!ev)continue;const {x,y,w,d}=pl,pr=prog(ev),today=isToday(ev),key=`data-plot="${pl.id}"`;
   const [a,b]=P(x+w/2,y+d/2,today?92:pr>=.35?150:96);
   if(today)out.push({cx:a,top:b-30,w:120,h:30,pri:2,cls:'plot',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="120" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+60}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">今日開催！</text>`});
-  else{const L=left(ev);out.push({cx:a,top:b-44,w:168,h:44,pri:2,cls:'plot',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="168" height="44" rx="12" fill="${INK}"/><text x="${X+84}" y="${Y+18}" font-size="12.5" text-anchor="middle" fill="#fff">工事中　あと${L}</text><rect x="${X+14}" y="${Y+27}" width="140" height="9" rx="4.5" fill="#3a4070"/><rect x="${X+14}" y="${Y+27}" width="${(140*pr).toFixed(1)}" height="9" rx="4.5" fill="#ffc93c"/>`})}
+  else out.push(cdItem(a,b,`工事中・あと${leftS(+startOf(ev)-Date.now())}`,pr,'#ffc93c','plot',key))
   const [lx,ly]=P(x+w+.1,y+d+.1),lt=`${ev.club&&clubOf(ev.club)?'【'+clubOf(ev.club).mark+'】':''}${ev.title.length>12?ev.title.slice(0,12)+'…':ev.title}｜${md(ev)}`,lw=tw(lt,12.5)+24;
   out.push({cx:lx,top:ly+4,w:lw,h:24,pri:3,cls:'plot',key,ax:lx,ay:ly,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${lw}" height="24" rx="12" fill="#ffc93c" stroke="${INK}" stroke-width="2"/><text x="${X+lw/2}" y="${Y+17}" font-size="12.5" text-anchor="middle" fill="${INK}">${esc(lt)}</text>`})}
- {const p=PLACES.find(q=>q.id==='shop');if(p&&Date.now()<+startOf(ILLUM)+DAY){const lit=Date.now()>=+startOf(ILLUM),pr=prog(ILLUM),[a,b]=P(p.x+p.w/2,p.y+p.d/2,96);
+ {const p=PLACES.find(q=>q.id==='shop');if(false&&p&&Date.now()<+startOf(ILLUM)+DAY){// 2026-12-06：道のアーチの札と二重なので出さない
+ const lit=Date.now()>=+startOf(ILLUM),pr=prog(ILLUM),[a,b]=P(p.x+p.w/2,p.y+p.d/2,96);
   if(lit)out.push({cx:a,top:b-30,w:190,h:30,pri:2,cls:'place',key:'data-id="shop"',ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="190" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+95}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">今日イルミネーション点灯！</text>`});
   else{const L=left(ILLUM);out.push({cx:a,top:b-44,w:196,h:44,pri:2,cls:'place',key:'data-id="shop"',ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="196" height="44" rx="12" fill="${INK}"/><text x="${X+98}" y="${Y+18}" font-size="12.5" text-anchor="middle" fill="#fff">イルミ工事中　あと${L}</text><rect x="${X+14}" y="${Y+27}" width="168" height="9" rx="4.5" fill="#3a4070"/><rect x="${X+14}" y="${Y+27}" width="${(168*pr).toFixed(1)}" height="9" rx="4.5" fill="#ffc93c"/>`})}}}
  for(const pl of PLOTS){const c=clubAt(pl);if(!c)continue;const n=clubMembers(c.id).length,lt=`${c.name}　${n}人`,lw=tw(lt,12.5)+44,[lx,ly]=P(pl.x+pl.w+.1,pl.y+pl.d+.1);
   out.push({cx:lx,top:ly+4,w:lw,h:26,pri:3,cls:'plot',key:`data-plot="${pl.id}"`,ax:lx,ay:ly,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${lw}" height="26" rx="13" fill="#fff" stroke="${c.col}" stroke-width="3"/><rect x="${X+5}" y="${Y+4}" width="18" height="18" rx="5" fill="${c.col}" stroke="${INK}" stroke-width="1.2"/><text x="${X+14}" y="${Y+17.5}" font-size="11" text-anchor="middle" fill="#fff">${esc(c.mark)}</text><text x="${X+30}" y="${Y+17.5}" font-size="12.5" fill="${INK}">${esc(lt)}</text>`})}
- for(const r of ROADWORKS){if(Date.now()>=+startOf(r)+DAY)continue;const d=rwDone(r),pr=prog(r),[a,b]=P((r.x0+r.x1)/2,RYC,d?70:84),key=`data-road="${r.id}"`;
-  if(d){const t=`今日${r.name}${r.word}！`,w=tw(t,14)+30;out.push({cx:a,top:b-30,w,h:30,pri:2,cls:'road',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">${t}</text>`})}
-  else{const L=left(r),t1=`${r.name}　${md(r)}${r.word}`;out.push({cx:a,top:b-52,w:196,h:52,pri:2,cls:'road',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="196" height="52" rx="12" fill="${INK}"/><text x="${X+98}" y="${Y+17}" font-size="11.5" text-anchor="middle" fill="#ffc93c">${t1}</text><text x="${X+98}" y="${Y+33}" font-size="12.5" text-anchor="middle" fill="#fff">工事中　あと${L}</text><rect x="${X+14}" y="${Y+39}" width="168" height="7" rx="3.5" fill="#3a4070"/><rect x="${X+14}" y="${Y+39}" width="${(168*pr).toFixed(1)}" height="7" rx="3.5" fill="#ffc93c"/>`})}}
+ for(const r of ROADWORKS){if(Date.now()>=+startOf(r)+DAY)continue;const d=rwDone(r),pr=prog(r),[a,b]=P(r.lx??(r.x0+r.x1)/2,RYC,d?70:84),key=`data-road="${r.id}"`;
+  if(d){const t=`今日${r.name}${r.word}！`,w=tw(t,14)+30;out.push({cx:a,top:b-30,w,h:30,pri:2,cls:r.place?'place':'road',key:r.place?`data-id="${r.place}"`:key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">${t}</text>`})}
+  else out.push(cdItem(a,b,`${r.name} ${mdS(r)}${r.word}・あと${leftS(+startOf(r)-Date.now())}`,pr,'#ffc93c',r.place?'place':'road',r.place?`data-id="${r.place}"`:key))}
  for(const p of PLACES.filter(isSki)){const st=skiState(p),m=mgeo(p),south=p.y>=NY,a=m.pk[0],b=m.pk[1]-4,key=`data-id="${p.id}"`; // 南の端（街の外側）のスキー場は、山頂の上だと街の中の文字と重なるので、名前の下に出す（2026-12-06 社長）
   if(st==='today')out.push({cx:south?m.bx:a,top:south?m.F[1]+38:b-30,w:136,h:30,pri:2,cls:'place',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="136" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+68}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">今日オープン！</text>`});
   else if(st==='open')out.push({cx:south?m.bx:a,top:south?m.F[1]+38:b-24,w:64,h:24,pri:2,cls:'place',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="64" height="24" rx="12" fill="#3f9b6a" stroke="${INK}" stroke-width="2"/><text x="${X+32}" y="${Y+16.5}" font-size="12" text-anchor="middle" fill="#fff">営業中</text>`});
-  else{const L=fmtLeft(skiAt(p)-Date.now()),pr=skiProg(p),t1=`${skiMD(p)}オープン`;out.push({cx:south?m.bx:a,top:south?m.F[1]+38:b-52,w:176,h:52,pri:2,cls:'place',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="176" height="52" rx="12" fill="${INK}"/><text x="${X+88}" y="${Y+17}" font-size="11.5" text-anchor="middle" fill="#ffc93c">${t1}</text><text x="${X+88}" y="${Y+33}" font-size="12.5" text-anchor="middle" fill="#fff">あと${L}</text><rect x="${X+14}" y="${Y+39}" width="148" height="7" rx="3.5" fill="#3a4070"/><rect x="${X+14}" y="${Y+39}" width="${(148*pr).toFixed(1)}" height="7" rx="3.5" fill="#8fd0ee"/>`})}}
+  else{const it=cdItem(a,b,`${skiMD(p).replace('月','/').replace('日','')}オープン・あと${leftS(skiAt(p)-Date.now())}`,skiProg(p),'#8fd0ee','place',key);if(south){it.cx=m.bx;it.top=m.F[1]+38}out.push(it)}}
  return out}
 function drawLabels(){const items=[...PLABELS,...flagItems(),...siteItems()].sort((a,b)=>b.pri-a.pri||b.top-a.top),placed=[];
  for(const it of items){const x=it.cx-it.w/2;let y=it.top;
@@ -1100,7 +1155,7 @@ function drawLabels(){const items=[...PLABELS,...flagItems(),...siteItems()].sor
   if(it.pole)lines+=`<line x1="${it.ax}" y1="${it.ay}" x2="${ex}" y2="${ey}" stroke="${INK}" stroke-width="2.4"/>`;
   else if(Math.abs(o.y-it.top)>1)lines+=`<line x1="${it.ax}" y1="${it.ay}" x2="${ex}" y2="${ey}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
   boxes+=`<g class="${it.cls}" ${it.key} style="cursor:pointer">${it.body(o.x,o.y)}</g>`}
- $('#flags').innerHTML=lines+boxes}
+ {const h=lines+boxes;if(h!==flagsHtml){flagsHtml=h;$('#flags').innerHTML=h}}}
 setInterval(renderSites,1000);setInterval(renderRemind,1000);
 renderFlags();
 
