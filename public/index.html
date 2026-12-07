@@ -705,6 +705,7 @@ const up=e=>{ptrs.delete(e.pointerId);svg.classList.remove('drag');if(ptrs.size)
  if(downAt&&moved<=6){const ar=downAt.t.closest&&downAt.t.closest('.area');if(ar){goArea(ar.dataset.area);downAt=null;return}
   const pt=downAt.t.closest&&downAt.t.closest('.plot');if(pt){const q=PLOTS.find(z=>z.id===pt.dataset.plot);if(q){openPlot(q);walk(q.x+q.w/2+.2,q.y+q.d+.55)}downAt=null;return}
   const rd=downAt.t.closest&&downAt.t.closest('.road');if(rd){openBoard(false,'works');downAt=null;return}
+  const bp=downAt.t.closest&&downAt.t.closest('.bnew');if(bp){const h=PLACES.find(q=>q.id==='hiroba');openBoard(false,'meyasu');if(h)walk(h.x+h.w/2+.2,h.y+h.d+.55);downAt=null;return}
   const pl=downAt.t.closest&&downAt.t.closest('.place,.flag');
   if(pl){const p=PLACES.find(q=>q.id===pl.dataset.id);if(p){openPlace(p);if(!isSki(p))walk(p.x+p.w/2+.2,p.y+p.d+.55)}}
   else{const [gx,gy]=toGrid(toWorld(e.clientX,e.clientY));if(gx>=0&&gy>=0&&gx<NX&&gy<NY)walk(gx,gy)}}
@@ -1494,6 +1495,14 @@ function siteItems(){const out=[];
  for(const r of ROADWORKS){if(Date.now()>=+startOf(r)+DAY)continue;const d=rwDone(r),pr=prog(r),[a,b]=P(r.lx??(r.x0+r.x1)/2,RYC,d?70:84),key=`data-road="${r.id}"`;
   if(d){const t=`今日${r.name}${r.word}！`,w=tw(t,14)+30;out.push({cx:a,top:b-30,w,h:30,pri:2,cls:r.place?'place':'road',key:r.place?`data-id="${r.place}"`:key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">${t}</text>`})}
   }// 道の工事（牧之通り・イルミ・新幹線の線路）の日数の札は出さない（2026-12-07 社長）。完成日の当日の札だけ出す
+ // 浦佐の広場の掲示板の上に、いちばん新しい書き込みの吹き出し（2026-12-07 社長）。書かれたら入れかわり、書いてから1日たったら消える
+ {const h=PLACES.find(q=>q.id==='hiroba'),last=(boardData?.posts||[]).reduce((m,x)=>!m||x.at>m.at?x:m,null);
+  if(h&&last&&Date.now()-last.at<DAY){const tx=[...String(last.text).replace(/\s+/g,' ')],t=tx.length>15?tx.slice(0,15).join('')+'…':tx.join(''),ago=Date.now()-last.at,
+   ag=ago<6e4?'いま':ago<36e5?`${Math.floor(ago/6e4)}分前`:`${Math.floor(ago/36e5)}時間前`,sub=`${String(last.nick||'ゲスト').slice(0,10)}・${ag}`,
+   w=Math.round(Math.max(tw(t,13),tw(sub,11))+28),[a,b]=P(h.x+h.w/2,h.y+h.d/2,FLAGH.board+14);
+   const it={cx:a,top:b-52,w,h:52,pri:2,cls:'bnew',key:'data-id="hiroba"',ax:a,ay:b,
+    body:(X,Y)=>`<path d="M${X+12},${Y} h${w-24} a12,12 0 0 1 12,12 v20 a12,12 0 0 1 -12,12 h${-(w/2-18)} l-6,8 l-6,-8 h${-(w/2-18)} a12,12 0 0 1 -12,-12 v-20 a12,12 0 0 1 12,-12z" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+19}" font-size="13" font-weight="800" text-anchor="middle" fill="${INK}">${esc(t)}</text><text x="${X+w/2}" y="${Y+35}" font-size="11" text-anchor="middle" fill="#6b7290">${esc(sub)}</text>`};
+   out.push(it)}}
  for(const p of PLACES.filter(isSki)){const st=skiState(p),m=mgeo(p),south=p.y>=NY,a=m.pk[0],b=m.pk[1]-4,key=`data-id="${p.id}"`; // 南の端（街の外側）のスキー場は、山頂の上だと街の中の文字と重なるので、名前の下に出す（2026-12-06 社長）
   if(st==='today')out.push({cx:south?m.bx:a,top:south?m.F[1]+38:b-30,w:136,h:30,pri:2,cls:'place',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="136" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+68}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">今日オープン！</text>`});
   else if(st==='open')out.push({cx:south?m.bx:a,top:south?m.F[1]+38:b-24,w:64,h:24,pri:2,cls:'place',key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="64" height="24" rx="12" fill="#3f9b6a" stroke="${INK}" stroke-width="2"/><text x="${X+32}" y="${Y+16.5}" font-size="12" text-anchor="middle" fill="#fff">営業中</text>`});
