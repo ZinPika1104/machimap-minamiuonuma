@@ -105,6 +105,11 @@ button,input{font:inherit;color:inherit}
 form{display:grid;gap:8px;margin-top:8px}
 form select,form textarea{border:2px solid var(--ink);border-radius:12px;padding:8px 10px;font-size:16px;background:#fff;font-family:inherit}
 .cbadge{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;border:2px solid var(--ink);color:#fff;font-weight:800;font-size:13px;flex:none}
+.on-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:2px solid var(--ink);border-radius:14px;background:#fff;padding:8px 12px;margin-bottom:8px;cursor:pointer;font:inherit;color:var(--ink)}
+.on-row .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink);flex:none}
+.on-row .nm{flex:1;font-weight:800}.on-row .nm small{display:block;font-weight:500;color:var(--sub);font-size:12px}
+.on-row .lvb{font-size:12px;font-weight:800;color:#8b5cf6}.on-row.me{background:#fff7d6}
+#online{font:inherit;font-weight:800;color:var(--ink);cursor:pointer}
 .club-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:2px solid var(--ink);border-radius:14px;background:#fff;padding:8px 12px;margin-bottom:8px;cursor:pointer}
 .club-row b{display:block}.club-row span{color:var(--sub);font-size:13px}.club-row.mine{background:#fff7d6}
 .mem{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed #cfd3dc;flex-wrap:wrap}
@@ -355,7 +360,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <div id="logo" class="pill">まちマップ<small>南魚沼</small></div>
  <div id="areas" class="pill" role="group" aria-label="エリアへ移動"></div>
  <button id="clubsBtn" class="pill btn" aria-label="クラブの一覧">クラブ</button>
- <div id="online" class="pill" title="いまこの街にいる人" aria-label="いまこの街にいる人"><i></i><span id="onN">1</span><span class="onCap"> / 200</span>人</div>
+ <button id="online" class="pill btn" title="いまこの街にいる人" aria-label="いまこの街にいる人の一覧"><i></i><span id="onN">1</span><span class="onCap"> / 200</span>人</button>
  <button id="lvPill" class="pill btn" hidden></button>
  <div id="clock" class="pill" title="南魚沼のいまの時刻"><span id="ckP">昼</span><b id="ckT">--:--</b></div>
  <div id="remind" role="status" aria-live="polite" hidden></div>
@@ -1083,7 +1088,7 @@ function onPeers(list){const seen=new Set();let n=0;
  for(const p of list){if(p.kind!=='viewer')continue;n++;if(p.sameTab)continue;const s=p.presence||{};const num=v=>Number.isFinite(+v)?Math.max(0,Math.min(N,+v)):5.5;
   const k='p'+p.peer;seen.add(k);upsert(k,{kind:'peer',lv:Math.max(0,Math.min(999,Math.floor(+p.lv)||0)),nick:String(s.nick||'だれか').slice(0,10),col:/^#[0-9a-f]{6}$/i.test(s.col)?s.col:'#9aa0b5',x:people.get(k)?.x??num(s.x),y:people.get(k)?.y??num(s.y),tx:num(s.tx??s.x),ty:num(s.ty??s.y),msg:String(s.msg||'').slice(0,32),mt:Math.min(Date.now(),+s.mt||0)})}
  for(const [k,a] of people)if(a.kind==='peer'&&!seen.has(k)){a.el.remove();people.delete(k)}
- peerCount=n;$('#onN').textContent=Math.max(1,n);if(n>CAP)toast('いま満員に近いです（200人）')}
+ peerCount=n;$('#onN').textContent=Math.max(1,n);if(openId==='_online')openOnline(true);if(n>CAP)toast('いま満員に近いです（200人）')}
 function useSample(){if(live)return;events=withFixed(SAMPLE.slice());renderFlags()}
 async function connect(){const c=window.claude;if(!c?.use){useTrial();return}
  c.use('room').then(r=>{room=r;if(!r)return;r.onPeers(ch=>onPeers(ch.peers),()=>{});push()}).catch(()=>{});
@@ -1235,6 +1240,18 @@ function openClub(c,keep,toBottom){c=c&&clubOf(c.id);if(!c)return;
  <h3>これからの予定</h3>${evs.length?evs.map(clubEvRow).join(''):'<p class="empty">まだ予定はありません。</p>'}
  ${mgr?'<p class="note">空き地をタップすると、このクラブの予定として開拓できます（工事中になって、当日に完成します）。</p>':''}
  <h3>メンバー（${n}人${mgr&&pend?`・申請 ${pend}件`:''}）</h3>${order.filter(m=>mgr||m.role!=='pending').map(memRow).join('')}`}
+/* いまオンラインの人の一覧（2026-12-07 社長：人数を押したら、だれがいるか分かるように）。押すとその人のところへ地図が動く */
+function openOnline(keep){openId='_online';$('#panel').classList.add('open');const L=[...people.entries()].filter(([k,a])=>a.kind==='me'||a.kind==='peer');
+ const me_=L.filter(([,a])=>a.kind==='me'),ot=L.filter(([,a])=>a.kind==='peer').sort((x,y)=>(y[1].lv||0)-(x[1].lv||0)||String(x[1].nick).localeCompare(String(y[1].nick),'ja'));
+ $('#pTitle').textContent='いまオンラインの人';$('#pSub').textContent=`いまこの街に ${Math.max(1,peerCount)}人`;
+ const row=([k,a])=>{const say=a.msg&&Date.now()-(a.mt||0)<60000?`<small>「${esc(a.msg)}」</small>`:'';
+  return `<button class="on-row${a.kind==='me'?' me':''}" data-person="${esc(k)}"><span class="dot" style="background:${esc(a.col||'#9aa0b5')}"></span><span class="nm">${esc(a.nick||'ゲスト')}${a.kind==='me'?'（あなた）':''}${say}</span>${a.lv?`<span class="lvb">Lv${+a.lv}</span>`:''}</button>`};
+ const html=me_.map(row).join('')+(ot.length?ot.map(row).join(''):'<p class="m">いまは、ほかにだれもいません。</p>')+(peerCount>L.length?`<p class="m">ほかに${peerCount-L.length}人が見ています（同じ機械のべつの画面など）。</p>`:'');
+ if(keep&&html===openOnline.h)return;openOnline.h=html; /* 人が歩くたびに作り直さない（顔ぶれ・ひとことが変わったときだけ） */
+ const sc=keep?$('#pb').scrollTop:0;$('#pb').innerHTML=html;$('#pb').scrollTop=sc}
+$('#online').onclick=()=>openOnline();
+$('#pb').addEventListener('click',e=>{const r=e.target.closest('[data-person]');if(!r)return;const a=people.get(r.dataset.person);if(!a)return;
+ const [X,Y]=P(a.x,a.y);vb.x=X-vb.w/2;vb.y=Y-vb.h/2-60;setVB();closePanel();a.jt=Date.now()});
 function openClubs(){openId='_clubs';$('#panel').classList.add('open');$('#pTitle').textContent='クラブ';$('#pSub').textContent=`${clubs.length}つのクラブがあります`;
  const mine=new Set(myClubs().map(c=>c.id));
  $('#pb').innerHTML=`<p class="m" style="margin:0 0 10px">クラブを作るには、マップの空き地（オレンジの旗）をタップしてね。代表・副代表は、クラブの予定を登録できます。</p>`+
