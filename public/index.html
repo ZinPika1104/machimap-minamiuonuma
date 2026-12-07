@@ -856,7 +856,7 @@ function openPlace(p,keep){if(!p)return;if(p.kind==='board'){openBoard(keep);ret
  <h3>ここで何かやる</h3>${!live||!canWrite?'<p class="empty">共有モード（招待された人が開いたとき）で旗を立てられます。</p>':myLeadClubs().length?`<form id="fNew">${clubSelect('fC')}<input id="fT" maxlength="24" required placeholder="例：みんなで雪かき" aria-label="やること"><input id="fW" maxlength="20" placeholder="いつ（例：土曜 10時〜）" aria-label="いつ"><button>旗を立てる</button></form>`:noLeadMsg()}`;
  if(keep){const t=$('#fT'),w=$('#fW');if(t){t.value=draft.t;w.value=draft.w}}}
 /* ---------- 浦佐の広場の掲示板（2026-12-06 社長）：目安箱（第2弾）と工事中の「楽しみ」 ---------- */
-let boardTab='meyasu',boardData=null,boardSort='wakaru';
+let boardTab='meyasu',boardData=null,boardSort='new'; /* 掲示板は新しい順が最初（2026-12-07 社長） */
 const tanoOf=k=>boardData?.tano?.[k]||{n:0,me:false};
 const tanoBtn=k=>{const t=tanoOf(k);return `<button class="tano${t.me?' on':''}" data-tano="${esc(k)}" aria-pressed="${t.me}">楽しみ ${t.n}</button>`};
 function openBoard(keep,tab){if(tab)boardTab=tab;openId='hiroba';$('#panel').classList.add('open');$('#pTitle').textContent='浦佐の広場・掲示板';$('#pSub').textContent='浦佐エリア｜南魚沼の「こうなってほしい」と「できていく途中」が集まる場所';
@@ -871,7 +871,7 @@ function boardErr(err,fallback){const m=err?.message||fallback,k=/^(掲示板|�
 function meyasuHTML(){if(!window.machiBoard||trial)return '<p class="empty">目安箱は、共有モード（招待された人が開いたとき）で見られます。</p>';
  const form=needId()?'<p class="m">「南魚沼がこうなってほしい」を書いたり「わかる」を押したりするには、IDを作るか、IDで入ってね。</p><button class="join" data-bid>IDを作る・入る</button>'
   :`<form class="bform" id="bForm"><label for="bText"><b>南魚沼がこうなってほしい、を書こう</b></label><textarea id="bText" maxlength="400" placeholder="例：駅前に夜まで勉強できる場所がほしい（個人名・悪口は書かない）"></textarea><div class="row"><span class="m" id="bLeft">あと${BMAX}字</span><button class="join">書く</button></div><p class="note" style="margin:4px 0 0">個人名・悪口は書かないでね。書いた声はみんなに見えます（名前つき・1日3件まで）。</p></form>`;
- return form+(document.body.dataset.tut==='wakaru'?'<p class="bhint">👇 だれかの「こうなってほしい」の「わかる」を押してみよう</p>':'')+`<div class="bsort" role="group" aria-label="並べ方"><span class="m">並べ方</span>${[['wakaru','わかる順'],['new','新しい順']].map(([k,l])=>`<button class="sbtn${boardSort===k?' on':''}" aria-pressed="${boardSort===k}" data-bsort="${k}">${l}</button>`).join('')}</div><div id="bList">${postsHTML()}</div>`}
+ return form+(document.body.dataset.tut==='wakaru'?'<p class="bhint">👇 だれかの「こうなってほしい」の「わかる」を押してみよう</p>':'')+`<div class="bsort" role="group" aria-label="並べ方"><span class="m">並べ方</span>${[['new','新しい順'],['wakaru','わかる順']].map(([k,l])=>`<button class="sbtn${boardSort===k?' on':''}" aria-pressed="${boardSort===k}" data-bsort="${k}">${l}</button>`).join('')}</div><div id="bList">${postsHTML()}</div>`}
 function postsHTML(){const P=[...(boardData?.posts||[])].sort((a,b)=>boardSort==='wakaru'?(b.n-a.n)||(b.at-a.at):b.at-a.at);
  if(!P.length)return '<p class="empty">まだ声がありません。最初のひとことを書いてみよう。</p>';
  return P.map(x=>{const d=new Date(x.at);return `<div class="bpost"><p>${esc(x.text)}</p><div class="row"><span class="m">${esc(x.nick)}・${d.getMonth()+1}/${d.getDate()}</span><button class="tano${x.me?' on':''}" data-wakaru="${esc(x.id)}" aria-pressed="${!!x.me}">わかる ${+x.n||0}</button>${x.mine?`<button class="del" data-bdel="${esc(x.id)}">消す</button>`:`<button class="del" data-breport="${esc(x.id)}">報告</button>`}</div></div>`}).join('')}

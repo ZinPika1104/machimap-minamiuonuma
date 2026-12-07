@@ -71,6 +71,10 @@
     <p class="note">メンバーを外したり、代表・副代表・メンバーを切り替えたりできます。代表にした人は、マップの中でも承認・外す・副代表にするができます。クラブを消すと、メンバーの記録とチャットも一緒に消えます。「読書会」はマップに組み込みのクラブなので、消せません（代表もここで決めます）。</p>
     <div id="clubs"></div>
 
+    <h2 id="goT">五郎丸庵：泊まりたい希望 <small id="goN"></small></h2>
+    <p class="note">マップの五郎丸庵のカレンダーで、空きの日を押した人の名簿です（マップでは人数しか出ません）。まだ予約ではないので、本人と連絡を取って決めてください。決まった日は、マップのカレンダー（GORO_CAL の「yo」）に入れます。</p>
+    <div id="gos"></div>
+
     <h2 id="bdT">掲示板（目安箱） <small id="bdN"></small></h2>
     <p class="note">浦佐の広場の目安箱に書かれた投稿です。3人から報告されると自動で隠れます。隠れた投稿はマップのだれにも見えません。問題がなければ「戻す」で戻せます（戻した投稿は、そのあとの報告では自動で隠れません）。</p>
     <div id="bds"></div>
@@ -109,12 +113,18 @@
     const [a, c, m, e, p] = await Promise.all([admin({ op: 'accounts' }), admin({ op: 'list', col: 'clubs' }), admin({ op: 'list', col: 'members' }), admin({ op: 'list', col: 'events' }), admin({ op: 'push-status' })]);
     const bd = await admin({ op: 'board-list' }).catch(() => ({ posts: [] }));
     const ch = await admin({ op: 'chat-reports' }).catch(() => ({ msgs: [] }));
-    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p, posts: bd.posts, chats: ch.msgs };
+    const go = await admin({ op: 'goro-list' }).catch(() => ({ days: [] }));
+    data = { accounts: a.accounts, clubs: c.docs, members: m.docs, events: e.docs, push: p, posts: bd.posts, chats: ch.msgs, goro: go.days };
     render();
     $('#body').hidden = false;
   }
 
   function render() {
+    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const G = (data.goro || []).filter((x) => x.day >= today), wd = '日月火水木金土';
+    $('#goN').textContent = G.length ? `${G.length}日・のべ${G.reduce((n, x) => n + x.people.length, 0)}人` : '';
+    $('#gos').innerHTML = G.length ? `<table><thead><tr><th scope="col">泊まる日</th><th scope="col">希望している人</th></tr></thead><tbody>${G.map((x) => { const [y, m, d] = x.day.split('-').map(Number);
+      return `<tr><td><b>${m}/${d}（${wd[new Date(y, m - 1, d).getDay()]}）</b><br><span class="note">${x.people.length}人</span></td><td>${x.people.map((p) => `${esc(p.nick || '名前なし')} <span class="note">ID：${esc(p.aid || '（IDなし）')}</span>`).join('<br>')}</td></tr>`; }).join('')}</tbody></table>` : '<p class="note">これからの日の希望はまだありません。</p>';
     const B = data.posts || [];
     $('#bdN').textContent = B.length + '件' + (B.some((x) => x.hidden) ? `（隠れている ${B.filter((x) => x.hidden).length}件）` : '');
     $('#bds').innerHTML = B.length ? `<table><thead><tr><th scope="col">投稿</th><th scope="col">書いた人</th><th scope="col">わかる・報告</th><th scope="col"><span class="note">操作</span></th></tr></thead><tbody>${B.map((x) => `

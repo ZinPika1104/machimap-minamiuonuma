@@ -1029,6 +1029,25 @@ export class Town extends DurableObject {
       this.sendUnread(cur.uid);
       return Response.json({ ok: true, id: mid, role });
     }
+    // 運営用：五郎丸庵の「泊まりたい」希望の名簿（日ごと。マップでは人数しか出さない。2026-12-07 社長）
+    if (body?.op === 'goro-list') {
+      const acc = new Map(this.sql.exec('SELECT aid, uid, prof FROM accounts').toArray().map((r) => {
+        let nick = ''; try { nick = JSON.parse(r.prof || '{}')?.nick || ''; } catch { /* 名前なし */ }
+        return [r.uid, { aid: r.aid, nick }];
+      }));
+      const byDay = new Map();
+      for (const d of this.rows('joins')) {
+        const g = Array.isArray(d.v?.goro) ? d.v.goro : [];
+        for (const day of g) {
+          if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) continue;
+          const a = acc.get(d.id);
+          if (!byDay.has(day)) byDay.set(day, []);
+          byDay.get(day).push({ nick: a?.nick || String(d.v?.nick || ''), aid: a?.aid || '' });
+        }
+      }
+      const days = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, people]) => ({ day, people }));
+      return Response.json({ days });
+    }
     // 掲示板（目安箱）：全投稿の一覧（隠れたものも。書いた人のID・報告の数・わかるの数つき）、隠す・戻す、消す
     if (body?.op === 'board-list') {
       const posts = this.sql.exec(`SELECT p.id, p.text, p.nick, p.at, p.hidden, a.aid,
@@ -1073,6 +1092,6 @@ export class Town extends DurableObject {
       if (before?.uid && before?.club) this.leftClub(before.uid, before.club);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole・board-list・board-hide・board-del・chat-reports・chat-hide・chat-del です' }, { status: 400 });
+    return Response.json({ error: 'op は list・del・restore・reboot・status・accounts・goro-list・delacct・resetpass・pts・pts-list・push-status・push-pause・push-max・push-test・setrole・board-list・board-hide・board-del・chat-reports・chat-hide・chat-del です' }, { status: 400 });
   }
 }
