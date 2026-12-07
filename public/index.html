@@ -24,6 +24,9 @@
 :root{color-scheme:light;--ink:#1f2340;--bg:#e3ebf1;--paper:#fffdf7;--pink:#ff4f8b;--yel:#ffc93c;--mint:#e3f0e2;--sub:#5b6079}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
+/* パソコンで開いたときも、スマホと同じ見た目にする：真ん中にスマホの幅の画面を置く（2026-12-07 社長）
+   body に transform をかけると、中の position:fixed がこの枠の中に収まる */
+@media(min-width:601px){html{background:#3a3f5c}body{width:430px;max-width:100vw;margin:0 auto;position:relative;transform:translateZ(0);box-shadow:0 0 0 3px #1f2340,0 10px 40px #0008}}
 body{background:var(--bg);color:var(--ink);font:500 15px/1.5 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;overflow:hidden}
 button,input{font:inherit;color:inherit}
 #map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
@@ -210,7 +213,7 @@ body.tut #pb .join,body[data-tut=board] #bForm button{animation:tutPulse 1s ease
 #cols button[aria-pressed=true]{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
 .toast{position:fixed;left:50%;top:72px;z-index:45;transform:translateX(-50%);padding:8px 18px;font-weight:800;pointer-events:none;transition:opacity .3s}
 svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
-@media(max-width:600px){
+@media(min-width:0px){ /* スマホ向けの見た目（パソコンでも同じにする。2026-12-07 社長） */
  #panel{left:8px;right:8px;width:auto;top:auto;bottom:70px;max-height:58%}
  #zoom{top:auto;bottom:140px;transform:none;right:10px}
  #zoom button{width:44px;height:44px}
@@ -242,7 +245,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 #pb .build .bar{height:14px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff;margin:6px 0}
 #pb .build .bar i{display:block;height:100%;background:var(--yel)}
 #pb .cd{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums}
-@media(max-width:600px){#note{display:none}}
+@media(min-width:0px){ /* スマホ向けの見た目（パソコンでも同じにする。2026-12-07 社長） */#note{display:none}}
 
 /* 最初の画面：小さな新幹線が走る読み込み表示（2026-12-07 社長：案3） */
 #splash{position:fixed;inset:0;z-index:70;background:#1a1f45;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fffdf7;transition:opacity .6s}
@@ -942,7 +945,7 @@ function renderLv(){const el=$('#lvBox'),m=window.machiPts?.last;if(trial||!m||!
 const CHEER_MS=1900,JUMP_MS=950,calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function jumpY(a,now){if(!a.jt)return 0;const t=(now-a.jt)/JUMP_MS;if(t<0||t>=1)return 0;return -Math.abs(Math.sin(t*Math.PI*2))*30*(1-t)}
 function pillarAt(a,small){if(calm||!a?.el)return;const r=a.el.getBoundingClientRect();if(!r.width)return;const h=small?150:230,p=document.createElement('div');p.className='pillar'+(small?' sm':'');
- p.style.left=(r.left+r.width/2)+'px';p.style.top=(r.bottom-h-6)+'px';p.style.height=h+'px';$('#lvFx').appendChild(p);setTimeout(()=>p.remove(),1900)}
+ const o=document.body.getBoundingClientRect();p.style.left=(r.left+r.width/2-o.left)+'px';p.style.top=(r.bottom-h-6-o.top)+'px';p.style.height=h+'px';$('#lvFx').appendChild(p);setTimeout(()=>p.remove(),1900)}
 function confetti(){if(calm)return;const cols=['#ff4f8b','#ffc93c','#3fa7ff','#2ec27e','#8b5cf6'],fx=$('#lvFx');
  for(let i=0;i<40;i++){const c=document.createElement('div');c.className='cf';c.style.left=Math.random()*100+'%';c.style.background=cols[i%cols.length];fx.appendChild(c);
   const a=c.animate([{transform:'translateY(0) rotate(0)'},{transform:`translate(${(Math.random()-.5)*120}px,${innerHeight+40}px) rotate(${Math.random()*900}deg)`}],{duration:1700+Math.random()*1300,delay:250+Math.random()*600,easing:'cubic-bezier(.3,.1,.6,1)'});a.onfinish=()=>c.remove()}}
@@ -973,7 +976,7 @@ function renderLvPill(){const el=$('#lvPill'),m=window.machiPts?.last,on=!trial&
  flyStars(Math.min(3,m.total-seen.total),el.querySelector('.gb'),fill)}
 /* ★を自分の人（いなければ画面の真ん中）からバーまで飛ばす。全部着いたら done */
 function flyStars(n,to,done){if(calm||!to||n<1){done();return}const t=to.getBoundingClientRect(),r=people.get('me')?.el?.getBoundingClientRect?.(),ok=r&&r.width&&r.top>0&&r.top<innerHeight;
- const sx=ok?r.left+r.width/2:innerWidth/2,sy=ok?r.top:innerHeight/2,tx=t.left+t.width/2,ty=t.top+t.height/2;
+ const o=document.body.getBoundingClientRect(),W=document.body.clientWidth,sx=(ok?r.left+r.width/2:o.left+W/2)-o.left,sy=(ok?r.top:innerHeight/2)-o.top,tx=t.left+t.width/2-o.left,ty=t.top+t.height/2-o.top;
  let left=n;for(let i=0;i<n;i++){const st=document.createElement('div');st.className='flyStar';st.textContent='★';document.body.appendChild(st);
   const mx=(sx+tx)/2+(i-1)*40,my=Math.min(sy,ty)-60;
   const a=st.animate([{transform:`translate(${sx-13}px,${sy-13}px) scale(.2) rotate(0)`,opacity:0},{transform:`translate(${sx-13}px,${sy-50}px) scale(1.5) rotate(90deg)`,opacity:1,offset:.25},{transform:`translate(${mx-13}px,${my-13}px) scale(1.1) rotate(300deg)`,offset:.6},{transform:`translate(${tx-13}px,${ty-13}px) scale(.4) rotate(540deg)`,opacity:1}],{duration:1200,delay:i*180,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});
