@@ -164,6 +164,10 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 @media (prefers-reduced-motion: reduce){#lvPill.glow{animation:none}#lvPill .gb b{transition:none}}
 .bhint{margin:0 0 10px;padding:8px 12px;border:2px dashed #8b5cf6;border-radius:12px;background:#f3eeff;font-weight:800;font-size:14px}
 body[data-tut=wakaru] #bList .tano{animation:tutPulse 1s ease-in-out infinite}
+/* チュートリアル中は、今やることのほかは押せない（2026-12-07 社長：順番どおりに進めるため）
+   ②書く：わかる・並べ方・タブ・報告・消すを止める／③わかる：書く欄・タブ・報告・消すを止める */
+body[data-tut=board] #pb :is(.tano,[data-bsort],[data-btab],[data-breport],[data-bdel]),
+body[data-tut=wakaru] #pb :is(#bForm,[data-btab],[data-breport],[data-bdel]){pointer-events:none;opacity:.35;filter:grayscale(.6)}
 #lvBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
 #lvBox p{margin:0 0 6px;color:var(--sub)}
 #lvBox .lvBig{font-size:22px;font-weight:800;color:var(--ink)}
@@ -851,10 +855,11 @@ function worksHTML(){const W=window.machiWorks;if(!W)return '<p class="empty">�
   const body=w.done?`<div class="m">完成！みんなで待った人：${t.n}人</div>`:w.kind==='place'?`<div class="m">${esc(w.src.prep||'工事中：柱と梁が立ち、少しずつ形になっています')}</div>`:`<div class="bar"><i style="width:${(prog(w.src)*100).toFixed(1)}%"></i></div>${w.kind==='ev'?`<div class="m">${STAGE(w.src)}</div>`:''}`;// 「あと○日」は出さない（2026-12-07 社長）
   return `<div class="build work"><h3 style="margin-top:0">${esc(w.name)}<small>${an?esc(an)+'エリア':''}</small></h3><div class="m">${esc(when)}</div>${body}<div class="row">${tanoBtn(w.key)}</div></div>`}).join('')}
 $('#pb').addEventListener('input',e=>{if(e.target.id!=='bText')return;const n=BMAX-blen(e.target.value),el=$('#bLeft');if(el){el.textContent=n>=0?`あと${n}字`:`${-n}字多いです`;el.style.color=n<0?'#e11d48':''}});
-$('#pb').addEventListener('submit',async e=>{if(e.target.id!=='bForm')return;e.preventDefault();const ta=$('#bText'),t=ta.value.trim(),btn=e.target.querySelector('button');
+const TUT_LOCK={board:'[data-wakaru],[data-bsort],[data-btab],[data-breport],[data-bdel]',wakaru:'[data-btab],[data-breport],[data-bdel],#bForm'}; // チュートリアル中に止めるもの
+$('#pb').addEventListener('submit',async e=>{if(e.target.id!=='bForm')return;e.preventDefault();if(document.body.dataset.tut==='wakaru')return;const ta=$('#bText'),t=ta.value.trim(),btn=e.target.querySelector('button');
  if(!t){toast('書く内容がありません');return}if(blen(t)>BMAX){toast(`${BMAX}字までです`);return}
  btn.disabled=true;try{await window.machiBoard.post(t);ta.value='';$('#bLeft').textContent=`あと${BMAX}字`;boardSort='new';$('#bList').innerHTML=postsHTML();openBoard(true);toast('書きました')}catch(err){boardErr(err,'書けませんでした')}finally{btn.disabled=false}});
-$('#pb').addEventListener('click',async e=>{const bt=e.target.closest('[data-btab]');if(bt){boardTab=bt.dataset.btab;openBoard(true);return}
+$('#pb').addEventListener('click',async e=>{{const lk=TUT_LOCK[document.body.dataset.tut];if(lk&&e.target.closest(lk)){e.preventDefault();return}}const bt=e.target.closest('[data-btab]');if(bt){boardTab=bt.dataset.btab;openBoard(true);return}
  if(e.target.closest('[data-bid]')){setupOpen();idGate();return}
  const bs=e.target.closest('[data-bsort]');if(bs){boardSort=bs.dataset.bsort;openBoard(true);return}
  const wk=e.target.closest('[data-wakaru]');if(wk){if(needId()){setupOpen();idGate();return}const id=wk.dataset.wakaru,on=!(boardData?.posts||[]).find(p=>p.id===id)?.me;wk.disabled=true;try{await window.machiBoard.react('wakaru',id,on)}catch(err){boardErr(err,'押せませんでした')}finally{wk.disabled=false}return}
