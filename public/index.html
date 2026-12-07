@@ -66,7 +66,7 @@ button,input{font:inherit;color:inherit}
 #ph{padding:14px 16px 10px;border-bottom:2px dashed #d9d4c4;position:relative}
 #ph h2{margin:0;font-size:24px;line-height:1.15;font-weight:800}
 #ph p{margin:4px 0 0;color:var(--sub);font-size:14px}
-#close{position:absolute;right:8px;top:8px;width:44px;height:44px;border:0;background:none;font-size:22px;cursor:pointer}
+#close{display:none} /* ✕はなくし、画面の外（地図）をタッチして戻る。キーボードは Esc（2026-12-07 社長） */
 #pb{overflow:auto;padding:12px 16px 16px;flex:1}
 #pb h3{font-size:15px;margin:14px 0 6px}
 .ev{border:2px solid var(--ink);border-radius:14px;padding:10px 12px;margin-bottom:10px;background:#fff}
@@ -712,6 +712,7 @@ svg.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const pr
  const r=svg.getBoundingClientRect(),dx=e.clientX-prev[0],dy=e.clientY-prev[1];moved+=Math.abs(dx)+Math.abs(dy);
  if(moved>6){svg.classList.add('drag');vb.x-=dx/r.width*vb.w;vb.y-=dy/r.height*vb.h;setVB()}});
 const up=e=>{ptrs.delete(e.pointerId);svg.classList.remove('drag');if(ptrs.size)return;pinch=0;
+ if(downAt&&moved<=6&&$('#panel').classList.contains('open')){closePanel();downAt=null;return} // 画面が開いているときに地図をタッチしたら、まず閉じる（前の画面に戻る）
  if(downAt&&moved<=6){const ar=downAt.t.closest&&downAt.t.closest('.area');if(ar){goArea(ar.dataset.area);downAt=null;return}
   const pt=downAt.t.closest&&downAt.t.closest('.plot');if(pt){const q=PLOTS.find(z=>z.id===pt.dataset.plot);if(q){openPlot(q);walk(q.x+q.w/2+.2,q.y+q.d+.55)}downAt=null;return}
   const rd=downAt.t.closest&&downAt.t.closest('.road');if(rd){openBoard(false,'works');downAt=null;return}
@@ -882,7 +883,9 @@ function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calK
 $('#pb').addEventListener('click',e=>{const b=e.target.closest('[data-gm]');if(!b)return;const i=calKeys.indexOf(gMonth)+ +b.dataset.gm;if(i<0||i>=calKeys.length)return;gMonth=calKeys[i];openPlace(PLACES.find(q=>q.id==='goro'),true)});
 function openAll(){openId='_all';$('#panel').classList.add('open');$('#pTitle').textContent='いま動いていること';$('#pSub').textContent=`${events.length}件の旗が立っています`;
  $('#pb').innerHTML=AREAS.map(a=>`<h3>${a.name}エリア</h3>`+PLACES.filter(p=>p.area===a.id).map(p=>{const n=events.filter(e=>e.place===p.id);return `<button class="place-row" data-go="${p.id}"><b>${esc(p.name)}</b><span>${n.length?esc(n[0].title)+(n.length>1?` ほか${n.length-1}件`:''):'—'}</span></button>`}).join('')+PLOTS.filter(pl=>pl.area===a.id&&plotEv(pl)).map(plotRow).join('')+`<p class="m">空き地 ${PLOTS.filter(pl=>pl.area===a.id&&!plotEv(pl)&&!clubAt(pl)).length}か所</p>`).join('')}
-$('#close').onclick=()=>{openId=null;chatOff();$('#panel').classList.remove('open')};
+function closePanel(){openId=null;chatOff();$('#panel').classList.remove('open')}
+$('#close').onclick=closePanel;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classList.contains('open')&&!$('#setup').classList.contains('open'))closePanel()});
 $('#pb').addEventListener('click',async e=>{const gp=e.target.closest('[data-goplot]');if(gp){const pl=PLOTS.find(q=>q.id===gp.dataset.goplot);openPlot(pl);walk(pl.x+pl.w/2+.2,pl.y+pl.d+.55);const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB();return}
  const go=e.target.closest('[data-go]');if(go){const p=PLACES.find(q=>q.id===go.dataset.go);openPlace(p);if(!isSki(p))walk(p.x+p.w/2+.2,p.y+p.d+.55);const [a,b]=P(p.x+p.w/2,p.y+p.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB();return}
  const j=e.target.closest('[data-j]');if(j&&db&&uid){const id=j.dataset.j;const cur=mine();const next=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id].slice(-30);
@@ -1333,13 +1336,17 @@ let remindKey='';
 function renderRemind(){const el=$('#remind');if(!el)return;
  const list=clubs.filter(c=>c.weekly&&['leader','sub','member'].includes(myRole(c.id))).map(c=>({c,m:nextMeet(c.weekly)})).filter(x=>x.m&&x.m.today);
  const html=list.map(({c,m})=>{const w=c.weekly,st=m.live?'<b class="lv">開催中！</b>':`あと${meetLeft(+m.s-nowMs())}`;
-  return `<div class="rm" style="--cc:${c.col}"><span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span><span class="rt"><b>今日は${esc(c.name)}${m.no?`（第${m.no}回）`:''}</b><span>${w.start}〜${w.end}・<span class="rl">${st}</span></span></span>${zoomBtn(w)}</div>`}).join('');
+  return `<div class="rm" data-club="${esc(c.id)}" role="button" tabindex="0" aria-label="${esc(c.name)}を開く" style="--cc:${c.col};cursor:pointer"><span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span><span class="rt"><b>今日は${esc(c.name)}${m.no?`（第${m.no}回）`:''}</b><span>${w.start}〜${w.end}・<span class="rl">${st}</span></span></span>${zoomBtn(w)}</div>`}).join('');
  // 工事が完成する日（牧之通り・イルミ・新幹線の線路）も、同じ形で「今日は○○の完成日！」（2026-12-07 社長）
  let works=[];try{works=ROADWORKS.filter(isToday)}catch{}
  const wHtml=works.map(r=>{const t=startOf(r);return `<div class="rm" style="--cc:#ffc93c"><span class="cbadge" style="background:#ffc93c;color:${INK}">祝</span><span class="rt"><b>今日は${esc(r.name)}の${r.word}日！</b><span>${t.getMonth()+1}月${t.getDate()}日（${WD[t.getDay()]}）・${r.word==='点灯'?'夜になったら明かりがつきます':r.word==='開通'?'新幹線が走りはじめます':'工事が終わりました'}</span></span><button type="button" class="zbtn" data-go="${r.area}">見に行く</button></div>`}).join('');
  const all=wHtml+html;
  if(all!==remindKey){remindKey=all;el.innerHTML=all;el.hidden=!all}}
-$('#remind')?.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)goArea(b.dataset.go)});
+/* お知らせを押したら：工事は「見に行く」でその場所へ、クラブ（読書会など）はカードを押すとそのクラブを開く（2026-12-07 社長） */
+function goClub(id){const c=clubOf(id);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
+$('#remind')?.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){goArea(b.dataset.go);return}
+ if(e.target.closest('a,button'))return;const c=e.target.closest('[data-club]');if(c)goClub(c.dataset.club)});
+$('#remind')?.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-club]')){e.preventDefault();goClub(e.target.dataset.club)}});
 function subClubs(d){
  d.collection('clubs').limit(300).onSnapshot(s=>{const used=new Set(FIXED_CLUBS.map(c=>c.plot));clubs=FIXED_CLUBS.concat(s.docs.filter(x=>!FIXED_CLUBS.some(c=>c.id===x.id)).map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+a.at||0)-(+b.at||0)).filter(c=>PLOTS.some(p=>p.id===c.plot)&&!used.has(c.plot)&&used.add(c.plot))
    .map(c=>({id:c.id,name:String(c.name||'').slice(0,12)||'クラブ',mark:[...String(c.mark||'')][0]||'・',col:okCol(c.col),join:JOINS[c.join]?c.join:'approve',about:String(c.about||'').slice(0,40),plot:c.plot,leader:String(c.leader||''),nick:String(c.nick||'').slice(0,10),code:String(c.code||''),at:+c.at||0})));renderFlags()},()=>{});
