@@ -30,7 +30,7 @@ describe('decideAward（つける点）', () => {
   const yday = now - 24 * 3600_000;
   const r = (reason, target, at = now) => ({ reason, target, at });
   it('点数表', () => {
-    expect(PTS).toEqual({ id: 1, clubFirst: 2, club: 1, want: 1, event: 2, clubMake: 3, board: 1 });
+    expect(PTS).toEqual({ id: 1, clubFirst: 2, club: 1, want: 1, event: 2, clubMake: 3, board: 1, wakaru: 1 });
   });
   it('ID は1回だけ', () => {
     expect(decideAward('id', '', [], now)).toBe(1);
@@ -61,6 +61,18 @@ describe('decideAward（つける点）', () => {
     expect(decideAward('board', 'p1', [], now)).toBe(1);
     expect(decideAward('board', 'p2', [r('board', 'p1')], now)).toBe(0);
     expect(decideAward('board', 'p2', [r('board', 'p1', yday)], now)).toBe(1);
+  });
+  it('「わかる」は1日1回だけ1点、同じ投稿には二度つかない', () => {
+    expect(decideAward('wakaru', 'p1', [], now)).toBe(1);
+    expect(decideAward('wakaru', 'p2', [r('wakaru', 'p1')], now)).toBe(0);
+    expect(decideAward('wakaru', 'p2', [r('wakaru', 'p1', yday)], now)).toBe(1);
+    expect(decideAward('wakaru', 'p1', [r('wakaru', 'p1', yday)], now)).toBe(0);
+  });
+  it('チュートリアルの流れ：ID→読書会でLv2、書く＋わかるでLv3まであと1点', () => {
+    expect(levelOf(PTS.id + PTS.clubFirst).lv).toBe(2);
+    const t = PTS.id + PTS.clubFirst + PTS.board + PTS.wakaru;
+    expect(levelOf(t).lv).toBe(2);
+    expect(levelOf(t).next - t).toBe(1);
   });
   it('知らない理由は0点', () => {
     expect(decideAward('manual', 'x', [], now)).toBe(0);

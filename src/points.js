@@ -1,6 +1,6 @@
 // ポイントとレベルの決まり（設計メモ：社長室_2026-12-06_まちマップ_レベル_設計メモ.md）
 // ポイントは「関わりの足あと」。同じ理由は1回だけ、抜けても減らない。ランキングは作らない
-export const PTS = { id: 1, clubFirst: 2, club: 1, want: 1, event: 2, clubMake: 3, board: 1 };
+export const PTS = { id: 1, clubFirst: 2, club: 1, want: 1, event: 2, clubMake: 3, board: 1, wakaru: 1 };
 const WANT_PER_DAY = 3; // 行きたい：1日3回まで
 const EVENT_PER_DAY = 1; // 予定・旗：1日1回まで
 const JST = 9 * 3600_000, DAY = 24 * 3600_000;
@@ -30,6 +30,7 @@ export function decideAward(reason, target, rows, now) {
     case 'event': return has('event', target) || today('event') >= EVENT_PER_DAY ? 0 : PTS.event;
     case 'club-make': return has('club-make') ? 0 : PTS.clubMake;
     case 'board': return today('board') >= 1 ? 0 : PTS.board; // 目安箱の投稿：1日1回だけ
+    case 'wakaru': return has('wakaru', target) || today('wakaru') >= 1 ? 0 : PTS.wakaru; // 「わかる」を押す：1日1回だけ（2026-12-07 社長）
     default: return 0;
   }
 }

@@ -148,6 +148,19 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 #acct form button{background:var(--ink)}
 #acErr{color:#c81e4a;font-weight:800;margin:0;min-height:1em}
 #acct b{color:var(--ink)}
+/* 上の並びのレベルの札：点をもらうと星がたまる（2026-12-07 社長） */
+#lvPill{display:flex;align-items:center;gap:6px;padding:0 12px;min-height:44px;font-weight:800;cursor:pointer;white-space:nowrap}
+#lvPill[hidden]{display:none}
+#lvPill .lv{font-size:14px}
+#lvPill .gb{width:64px;height:12px;border:2px solid var(--ink);border-radius:999px;background:#fff;overflow:hidden}
+#lvPill .gb b{display:block;height:100%;background:#ffc93c;transition:width .6s cubic-bezier(.3,1.4,.5,1)}
+.flyStar{position:fixed;z-index:40;left:0;top:0;font-size:26px;line-height:1;color:#ffb800;text-shadow:0 2px 0 #a36b00,0 0 10px #fff;pointer-events:none;will-change:transform}
+#lvPill.glow{animation:lvGlow 1.2s ease-out}
+@keyframes starPop{0%{transform:scale(0) rotate(-120deg)}60%{transform:scale(1.8) rotate(10deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes lvGlow{0%{box-shadow:0 3px 0 var(--ink),0 0 0 0 #ffc93caa}100%{box-shadow:0 3px 0 var(--ink),0 0 0 14px #ffc93c00}}
+@media (prefers-reduced-motion: reduce){#lvPill.glow{animation:none}#lvPill .gb b{transition:none}}
+.bhint{margin:0 0 10px;padding:8px 12px;border:2px dashed #8b5cf6;border-radius:12px;background:#f3eeff;font-weight:800;font-size:14px}
+body[data-tut=wakaru] #bList .tano{animation:tutPulse 1s ease-in-out infinite}
 #lvBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}
 #lvBox p{margin:0 0 6px;color:var(--sub)}
 #lvBox .lvBig{font-size:22px;font-weight:800;color:var(--ink)}
@@ -181,7 +194,7 @@ body.tut:has(#panel.open) #tutCard{display:none}
 #a2Copy,#homeBox button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
 #a2No{display:block;margin:10px auto 0;border:0;background:none;color:var(--sub);font-size:14px;text-decoration:underline;cursor:pointer;min-height:40px}
 #homeBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}#homeBox p{margin:0 0 8px;color:var(--sub)}
-body.tut #pb .join,body.tut #bForm button{animation:tutPulse 1s ease-in-out infinite}
+body.tut #pb .join,body[data-tut=board] #bForm button{animation:tutPulse 1s ease-in-out infinite}
 @keyframes tutPulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px #8b5cf655}}
 #yay{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#ffc93c;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 28px;text-align:center;font-weight:800;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
 #yay.show{opacity:1;transform:translate(-50%,-50%) scale(1)}#yay i{display:block;font-style:normal;font-size:30px;letter-spacing:.06em;color:var(--ink)}#yay b{display:block;font-size:20px;color:var(--ink)}#yay span{font-size:14px;color:#5b4a00}
@@ -333,6 +346,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <div id="areas" class="pill" role="group" aria-label="エリアへ移動"></div>
  <button id="clubsBtn" class="pill btn" aria-label="クラブの一覧">クラブ</button>
  <div id="online" class="pill" title="いまこの街にいる人" aria-label="いまこの街にいる人"><i></i><span id="onN">1</span><span class="onCap"> / 200</span>人</div>
+ <button id="lvPill" class="pill btn" hidden></button>
  <div id="clock" class="pill" title="南魚沼のいまの時刻"><span id="ckP">昼</span><b id="ckT">--:--</b></div>
  <div id="remind" role="status" aria-live="polite" hidden></div>
 </div>
@@ -803,7 +817,7 @@ function openPlace(p,keep){if(!p)return;if(p.kind==='board'){openBoard(keep);ret
  <h3>ここで何かやる</h3>${!live||!canWrite?'<p class="empty">共有モード（招待された人が開いたとき）で旗を立てられます。</p>':myLeadClubs().length?`<form id="fNew">${clubSelect('fC')}<input id="fT" maxlength="24" required placeholder="例：みんなで雪かき" aria-label="やること"><input id="fW" maxlength="20" placeholder="いつ（例：土曜 10時〜）" aria-label="いつ"><button>旗を立てる</button></form>`:noLeadMsg()}`;
  if(keep){const t=$('#fT'),w=$('#fW');if(t){t.value=draft.t;w.value=draft.w}}}
 /* ---------- 浦佐の広場の掲示板（2026-12-06 社長）：目安箱（第2弾）と工事中の「楽しみ」 ---------- */
-let boardTab='works',boardData=null,boardSort='wakaru';
+let boardTab='meyasu',boardData=null,boardSort='wakaru';
 const tanoOf=k=>boardData?.tano?.[k]||{n:0,me:false};
 const tanoBtn=k=>{const t=tanoOf(k);return `<button class="tano${t.me?' on':''}" data-tano="${esc(k)}" aria-pressed="${t.me}">楽しみ ${t.n}</button>`};
 function openBoard(keep,tab){if(tab)boardTab=tab;openId='hiroba';$('#panel').classList.add('open');$('#pTitle').textContent='浦佐の広場・掲示板';$('#pSub').textContent='浦佐エリア｜南魚沼の「こうなってほしい」と「できていく途中」が集まる場所';
@@ -818,7 +832,7 @@ function boardErr(err,fallback){const m=err?.message||fallback,k=/^(掲示板|�
 function meyasuHTML(){if(!window.machiBoard||trial)return '<p class="empty">目安箱は、共有モード（招待された人が開いたとき）で見られます。</p>';
  const form=needId()?'<p class="m">「南魚沼がこうなってほしい」を書いたり「わかる」を押したりするには、IDを作るか、IDで入ってね。</p><button class="join" data-bid>IDを作る・入る</button>'
   :`<form class="bform" id="bForm"><label for="bText"><b>南魚沼がこうなってほしい、を書こう</b></label><textarea id="bText" maxlength="400" placeholder="例：駅前に夜まで勉強できる場所がほしい（個人名・悪口は書かない）"></textarea><div class="row"><span class="m" id="bLeft">あと${BMAX}字</span><button class="join">書く</button></div><p class="note" style="margin:4px 0 0">個人名・悪口は書かないでね。書いた声はみんなに見えます（名前つき・1日3件まで）。</p></form>`;
- return form+`<div class="bsort" role="group" aria-label="並べ方"><span class="m">並べ方</span>${[['wakaru','わかる順'],['new','新しい順']].map(([k,l])=>`<button class="sbtn${boardSort===k?' on':''}" aria-pressed="${boardSort===k}" data-bsort="${k}">${l}</button>`).join('')}</div><div id="bList">${postsHTML()}</div>`}
+ return form+(document.body.dataset.tut==='wakaru'?'<p class="bhint">👇 だれかの「こうなってほしい」の「わかる」を押してみよう</p>':'')+`<div class="bsort" role="group" aria-label="並べ方"><span class="m">並べ方</span>${[['wakaru','わかる順'],['new','新しい順']].map(([k,l])=>`<button class="sbtn${boardSort===k?' on':''}" aria-pressed="${boardSort===k}" data-bsort="${k}">${l}</button>`).join('')}</div><div id="bList">${postsHTML()}</div>`}
 function postsHTML(){const P=[...(boardData?.posts||[])].sort((a,b)=>boardSort==='wakaru'?(b.n-a.n)||(b.at-a.at):b.at-a.at);
  if(!P.length)return '<p class="empty">まだ声がありません。最初のひとことを書いてみよう。</p>';
  return P.map(x=>{const d=new Date(x.at);return `<div class="bpost"><p>${esc(x.text)}</p><div class="row"><span class="m">${esc(x.nick)}・${d.getMonth()+1}/${d.getDate()}</span><button class="tano${x.me?' on':''}" data-wakaru="${esc(x.id)}" aria-pressed="${!!x.me}">わかる ${+x.n||0}</button>${x.mine?`<button class="del" data-bdel="${esc(x.id)}">消す</button>`:`<button class="del" data-breport="${esc(x.id)}">報告</button>`}</div></div>`}).join('')}
@@ -918,7 +932,7 @@ $('#me').onclick=setupOpen;
 function showMe(){$('#meName').textContent=prof?.nick||'ゲスト';$('#meDot').style.background=prof?.col||pick}
 
 /* ---------- ポイントとレベル（2026-12-06 社長。点は部屋の側が数える。ランキングは作らない） ---------- */
-const PT_WHY={id:()=>'IDを作った',club:t=>`クラブに入った（${clubOf(t)?.name||'クラブ'}）`,want:()=>'予定に「行きたい」','event':()=>'予定・旗を立てた','club-make':()=>'クラブを作った',manual:(t,n)=>'運営から'+(n?`：${n}`:'')};
+const PT_WHY={id:()=>'IDを作った',club:t=>`クラブに入った（${clubOf(t)?.name||'クラブ'}）`,want:()=>'予定に「行きたい」','event':()=>'予定・旗を立てた','club-make':()=>'クラブを作った',board:()=>'目安箱に書いた',wakaru:()=>'「わかる」を押した',manual:(t,n)=>'運営から'+(n?`：${n}`:'')};
 function renderLv(){const el=$('#lvBox'),m=window.machiPts?.last;if(trial||!m||!window.machiAcct?.current()){el.hidden=true;return}el.hidden=false;
  const span=Math.max(1,m.next-m.cur),pc=Math.max(0,Math.min(100,(m.total-m.cur)/span*100));
  el.innerHTML=`<h3 id="lvT" style="margin:0 0 4px;font-size:16px">⭐ レベル</h3><p><span class="lvBig">Lv${m.lv}</span>　${m.total}点</p><div class="lvBar" role="img" aria-label="次のレベルまで${Math.round(pc)}%"><i style="width:${pc}%"></i></div><p>あと<b>${m.next-m.total}点</b>でLv${m.lv+1}</p>`+
@@ -939,25 +953,55 @@ function yay(m){const me_=people.get('me');if(me_)me_.jt=Date.now()+150;pillarAt
 window.machiLvup?.on(ev=>{renderFlags();if(ev.t!=='lvup'||trial)return;
  for(const pid of ev.peers||[]){const a=people.get('p'+pid);if(a){a.jt=Date.now();pillarAt(a,true);cheerAround(a,2)}}
  });
-window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();checkTut()});
-/* はじめのチュートリアル（飛ばせない）：① 読書会に入る（2026-12-06 社長）→ ② 浦佐の広場の掲示板に書く（2026-12-07 社長）
+/* 上の並びのレベルの札：今のレベルの中で何点たまったかをバーで見せる（2026-12-07 社長）
+   点をもらったら、自分の人から★が飛んでバーに入り、バーが伸びる */
+let lvKey='',lvSeen=null;
+function lvPct(m){const span=Math.max(1,m.next-m.cur);return Math.max(0,Math.min(100,(m.total-m.cur)/span*100))}
+function renderLvPill(){const el=$('#lvPill'),m=window.machiPts?.last,on=!trial&&!!m&&!!window.machiAcct?.current();
+ const key=on?`${m.lv}|${m.total}|${m.cur}|${m.next}`:'';if(key===lvKey)return;lvKey=key;el.hidden=!on;if(!on){lvSeen=null;return}
+ el.setAttribute('aria-label',`レベル${m.lv}、${m.total}点。次のレベルまであと${m.next-m.total}点`);
+ const seen=lvSeen,gain=!!seen&&m.total>seen.total,up=gain&&m.lv>seen.lv;
+ const w0=gain?lvPct(up?seen:{...m,total:seen.total}):lvPct(m);
+ el.innerHTML=`<span class="lv">Lv${up?seen.lv:m.lv}</span><span class="gb" aria-hidden="true"><b style="width:${w0}%"></b></span>`;
+ lvSeen={lv:m.lv,total:m.total,cur:m.cur,next:m.next};
+ if(!gain)return;
+ const fill=()=>{const b=el.querySelector('.gb b');if(!b)return;
+  if(up){b.style.width='100%';setTimeout(()=>{el.querySelector('.lv').textContent=`Lv${m.lv}`;b.style.transition='none';b.style.width='0%';void b.offsetWidth;b.style.transition='';b.style.width=lvPct(m)+'%'},650)}
+  else b.style.width=lvPct(m)+'%';
+  el.classList.remove('glow');void el.offsetWidth;el.classList.add('glow')};
+ flyStars(Math.min(3,m.total-seen.total),el.querySelector('.gb'),fill)}
+/* ★を自分の人（いなければ画面の真ん中）からバーまで飛ばす。全部着いたら done */
+function flyStars(n,to,done){if(calm||!to||n<1){done();return}const t=to.getBoundingClientRect(),r=people.get('me')?.el?.getBoundingClientRect?.(),ok=r&&r.width&&r.top>0&&r.top<innerHeight;
+ const sx=ok?r.left+r.width/2:innerWidth/2,sy=ok?r.top:innerHeight/2,tx=t.left+t.width/2,ty=t.top+t.height/2;
+ let left=n;for(let i=0;i<n;i++){const st=document.createElement('div');st.className='flyStar';st.textContent='★';document.body.appendChild(st);
+  const mx=(sx+tx)/2+(i-1)*40,my=Math.min(sy,ty)-60;
+  const a=st.animate([{transform:`translate(${sx-13}px,${sy-13}px) scale(.2) rotate(0)`,opacity:0},{transform:`translate(${sx-13}px,${sy-50}px) scale(1.5) rotate(90deg)`,opacity:1,offset:.25},{transform:`translate(${mx-13}px,${my-13}px) scale(1.1) rotate(300deg)`,offset:.6},{transform:`translate(${tx-13}px,${ty-13}px) scale(.4) rotate(540deg)`,opacity:1}],{duration:1200,delay:i*180,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});
+  a.onfinish=()=>{st.remove();if(--left===0)done()}}}
+$('#lvPill').onclick=setupOpen;
+window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();renderLvPill();checkTut()});
+/* はじめのチュートリアル（飛ばせない）：① 読書会に入る（2026-12-06 社長）→ ② 浦佐の広場の掲示板に書く → ③ 「わかる」を押す（2026-12-07 社長）
+   ・点：ID1＋読書会2＝3点でLv2、書く1＋わかる1＝5点で「Lv3まであと1点」
    ・入った／書いたかは、部屋の側の点の記録で見る（machiPts.last.dokusho・board）
    ・読書会が満員なら①は止めない、掲示板が使えないとき（共有モードでない）は②は止めない（閉じ込めないため） */
 const TUT_CLUB='c-dokusho';
 function tutNeeded(){const m=window.machiPts?.last;if(trial||!window.machiAcct?.current()||!m||inIntro||$('#setup').classList.contains('open')||$('#a2hs').classList.contains('open'))return null;
  if(!m.dokusho&&clubMembers(TUT_CLUB).length<capOf(TUT_CLUB))return 'dokusho';
  if(!m.board&&window.machiBoard)return 'board';
+ if(!m.wakaru&&window.machiBoard&&boardData?.posts?.length)return 'wakaru';
  return null}
 let tutStep=null;
-function checkTut(){const st=tutNeeded(),el=$('#tut');if(st===tutStep)return;tutStep=st;const on=!!st;el.classList.toggle('open',on);document.body.classList.toggle('tut',on);
- if(!on)return;
- $('#tutT').textContent=st==='dokusho'?`ようこそ、${prof?.nick||'ゲスト'}さん（Lv${window.machiPts.last.lv}）`:'読書会に入れたね！';
- $('#tutP').innerHTML=st==='dokusho'?'まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。':'次は、浦佐の広場の掲示板に<br>「南魚沼がこうなってほしい」をひとこと書いてみよう！';
- $('#tutGo').textContent=st==='dokusho'?'📖 読書会を見る':'📝 掲示板に書く';
+function checkTut(){renderLvPill();const st=tutNeeded(),el=$('#tut');if(st===tutStep)return;const was=tutStep;tutStep=st;document.body.dataset.tut=st||'';const on=!!st;el.classList.toggle('open',on);document.body.classList.toggle('tut',on);
+ if(openId==='hiroba'&&boardTab==='meyasu')openBoard(true); /* 掲示板の中の「わかるを押してみよう」を出し入れする */
+ if(!on){const m=window.machiPts?.last;if(was==='wakaru'&&m)setTimeout(()=>toast(`チュートリアルおしまい！あと${m.next-m.total}点でLv${m.lv+1}`),600);return}
+ const T={dokusho:[`ようこそ、${prof?.nick||'ゲスト'}さん（Lv${window.machiPts.last.lv}）`,'まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。','📖 読書会を見る'],
+  board:['読書会に入れたね！','次は、浦佐の広場の掲示板に<br>「南魚沼がこうなってほしい」をひとこと書いてみよう！','📝 掲示板に書く'],
+  wakaru:['書けたね！','最後に、だれかの「こうなってほしい」に<br>「わかる」を押してみよう！','👍 わかるを押しに行く']}[st];
+ $('#tutT').textContent=T[0];$('#tutP').innerHTML=T[1];$('#tutGo').textContent=T[2];
  setTimeout(()=>$('#tutGo').focus(),50)}
-function goBoard(){const p=PLACES.find(q=>q.id==='hiroba');if(p){const [a,b]=P(p.x+p.w/2,p.y+p.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openBoard(false,'meyasu');setTimeout(()=>$('#bText')?.focus(),300)}
+function goBoard(toList){const p=PLACES.find(q=>q.id==='hiroba');if(p){const [a,b]=P(p.x+p.w/2,p.y+p.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openBoard(false,'meyasu');
+ setTimeout(()=>toList?($('#bList .tano')?.scrollIntoView({block:'center',behavior:'smooth'}),$('#bList .tano')?.focus({preventScroll:true})):$('#bText')?.focus(),300)}
 function goDokusho(){const c=clubOf(TUT_CLUB);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
-$('#tutGo').onclick=()=>tutStep==='board'?goBoard():goDokusho();
+$('#tutGo').onclick=()=>tutStep==='board'?goBoard():tutStep==='wakaru'?goBoard(true):goDokusho();
 setInterval(checkTut,500);
 /* 通知のおさそい（2026-12-06 社長）：開いたとき、この機械でまだ通知を受け取っていなければ「通知を受け取りますか？」を出す
    ・IDがあって、はじめの案内（到着シーン・名前の画面・読書会の案内・場所の画面）が閉じてから出す

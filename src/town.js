@@ -320,9 +320,10 @@ export class Town extends DurableObject {
     const total = this.ptsTotal(uid);
     const dokusho = this.sql.exec("SELECT 1 FROM points WHERE uid = ? AND reason = 'club' AND target = ?", uid, DOKUSHO).toArray().length > 0;
     const board = this.sql.exec("SELECT 1 FROM points WHERE uid = ? AND reason = 'board' LIMIT 1", uid).toArray().length > 0; // 掲示板に書いたことがあるか（チュートリアル用。2026-12-07）
+    const wakaru = this.sql.exec("SELECT 1 FROM board_reacts WHERE uid = ? AND kind = 'wakaru' LIMIT 1", uid).toArray().length > 0 || this.sql.exec("SELECT 1 FROM points WHERE uid = ? AND reason = 'wakaru' LIMIT 1", uid).toArray().length > 0; // 「わかる」を押したことがあるか（チュートリアル用。2026-12-07）
     const items = this.sql.exec('SELECT reason, target, pts, at, note FROM points WHERE uid = ? ORDER BY at DESC, rowid DESC LIMIT 30', uid).toArray()
       .map((r) => ({ reason: r.reason, target: r.target, pts: r.pts, at: r.at, ...(r.note ? { note: r.note } : {}) }));
-    return { t: 'pts', total, ...levelOf(total), dokusho, board, items, ...(up ? { up: true } : {}) };
+    return { t: 'pts', total, ...levelOf(total), dokusho, board, wakaru, items, ...(up ? { up: true } : {}) };
   }
   /** 点を記録して、その人の全部の機械に知らせる（名札のレベルも配り直す） */
   addPoints(uid, reason, target, pts, note = null, now = Date.now()) {
@@ -441,6 +442,7 @@ export class Town extends DurableObject {
     if (m.kind === 'wakaru' && !this.sql.exec('SELECT 1 FROM board_posts WHERE id = ? AND hidden = 0', m.target).toArray().length) return fail('その投稿は見つかりません');
     if (m.on) this.sql.exec('INSERT OR IGNORE INTO board_reacts (uid, kind, target, at) VALUES (?, ?, ?, ?)', att.uid, m.kind, m.target, Date.now());
     else this.sql.exec('DELETE FROM board_reacts WHERE uid = ? AND kind = ? AND target = ?', att.uid, m.kind, m.target);
+    if (m.on && m.kind === 'wakaru') { try { this.award(att.uid, 'wakaru', m.target); } catch { /* 点がつかなくても押したことは保存済み */ } }
     reply({ t: 'ok' });
     this.broadcastBoard();
   }
