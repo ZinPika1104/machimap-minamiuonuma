@@ -1476,6 +1476,7 @@ function flagItems(){const out=[];
    body:(X,Y)=>`<rect x="${X}" y="${Y+10}" width="${w}" height="26" rx="13" fill="#fff" stroke="${INK}" stroke-width="2"/><path d="M${X+10},${Y+16} l9,7 l-9,7z" fill="#ff8a3d"/><text x="${X+24}" y="${Y+28}" font-size="12.5" fill="${INK}">${esc(t)}</text>`+
    (bd?`<rect x="${X+w-16}" y="${Y}" width="34" height="18" rx="9" fill="#ff4f8b" stroke="${INK}" stroke-width="1.4"/><text x="${X+w+1}" y="${Y+13}" font-size="11" text-anchor="middle" fill="#fff">${bd}</text>`:'')})}
  return out}
+const BROT_MS=20000,bRot={top:null,t0:0}; // 掲示板の吹き出しを入れかえる間隔
 function siteItems(){const out=[];
  for(const pl of PLOTS){const ev=plotEv(pl);if(!ev)continue;const {x,y,w,d}=pl,pr=prog(ev),today=isToday(ev),key=`data-plot="${pl.id}"`;
   const [a,b]=P(x+w/2,y+d/2,today?92:pr>=.35?150:96);
@@ -1495,10 +1496,12 @@ function siteItems(){const out=[];
  for(const r of ROADWORKS){if(Date.now()>=+startOf(r)+DAY)continue;const d=rwDone(r),pr=prog(r),[a,b]=P(r.lx??(r.x0+r.x1)/2,RYC,d?70:84),key=`data-road="${r.id}"`;
   if(d){const t=`今日${r.name}${r.word}！`,w=tw(t,14)+30;out.push({cx:a,top:b-30,w,h:30,pri:2,cls:r.place?'place':'road',key:r.place?`data-id="${r.place}"`:key,ax:a,ay:b,body:(X,Y)=>`<rect x="${X}" y="${Y}" width="${w}" height="30" rx="15" fill="#ff4f8b" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+20}" font-size="14" text-anchor="middle" fill="#fff">${t}</text>`})}
   }// 道の工事（牧之通り・イルミ・新幹線の線路）の日数の札は出さない（2026-12-07 社長）。完成日の当日の札だけ出す
- // 浦佐の広場の掲示板の上に、いちばん新しい書き込みの吹き出し（2026-12-07 社長）。書かれたら入れかわり、書いてから1日たったら消える
- {const h=PLACES.find(q=>q.id==='hiroba'),last=(boardData?.posts||[]).reduce((m,x)=>!m||x.at>m.at?x:m,null);
-  if(h&&last&&Date.now()-last.at<DAY){const tx=[...String(last.text).replace(/\s+/g,' ')],t=tx.length>15?tx.slice(0,15).join('')+'…':tx.join(''),ago=Date.now()-last.at,
-   ag=ago<6e4?'いま':ago<36e5?`${Math.floor(ago/6e4)}分前`:`${Math.floor(ago/36e5)}時間前`,sub=`${String(last.nick||'ゲスト').slice(0,10)}・${ag}`,
+ // 浦佐の広場の掲示板の上の吹き出し（2026-12-07 社長）：書き込みを20秒ごとに順番に見せる。新しい書き込みが来たら、まずそれを出す
+ {const h=PLACES.find(q=>q.id==='hiroba'),ps=[...(boardData?.posts||[])].sort((a,b)=>b.at-a.at);
+  if(ps.length&&ps[0].id!==bRot.top){bRot.top=ps[0].id;bRot.t0=Date.now()}
+  const last=ps.length?ps[Math.floor((Date.now()-bRot.t0)/BROT_MS)%ps.length]:null;
+  if(h&&last){const tx=[...String(last.text).replace(/\s+/g,' ')],t=tx.length>15?tx.slice(0,15).join('')+'…':tx.join(''),ago=Date.now()-last.at,
+   ag=ago<6e4?'いま':ago<36e5?`${Math.floor(ago/6e4)}分前`:ago<DAY?`${Math.floor(ago/36e5)}時間前`:`${new Date(last.at).getMonth()+1}/${new Date(last.at).getDate()}`,sub=`${String(last.nick||'ゲスト').slice(0,10)}・${ag}`,
    w=Math.round(Math.max(tw(t,13),tw(sub,11))+28),[a,b]=P(h.x+h.w/2,h.y+h.d/2,FLAGH.board+14);
    const it={cx:a,top:b-52,w,h:52,pri:2,cls:'bnew',key:'data-id="hiroba"',ax:a,ay:b,
     body:(X,Y)=>`<path d="M${X+12},${Y} h${w-24} a12,12 0 0 1 12,12 v20 a12,12 0 0 1 -12,12 h${-(w/2-18)} l-6,8 l-6,-8 h${-(w/2-18)} a12,12 0 0 1 -12,-12 v-20 a12,12 0 0 1 12,-12z" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${X+w/2}" y="${Y+19}" font-size="13" font-weight="800" text-anchor="middle" fill="${INK}">${esc(t)}</text><text x="${X+w/2}" y="${Y+35}" font-size="11" text-anchor="middle" fill="#6b7290">${esc(sub)}</text>`};
