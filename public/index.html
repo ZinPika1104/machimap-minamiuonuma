@@ -454,6 +454,8 @@ const PLACES=[
  {id:'maiko',open:'2026-12-19',src:'https://www.maiko-resort.com/winter/lift.html',onote:'',area:'shio',name:'舞子スノーリゾート',sub:'塩沢エリアのスキー場（説明文は準備中）',x:2,y:22,w:4,d:4,kind:'ski',H:105,rw:100},
  {id:'muikasr',open:'2026-12-24',src:'https://www.muikamachi.com/ski/',onote:'',area:'muika',name:'ムイカスノーリゾート',sub:'六日町エリアのスキー場（説明文は準備中）',x:21,y:-6,w:4,d:4,kind:'ski',H:160},
  {id:'hakkai6',open:'2026-12-19',src:'https://www.princehotels.co.jp/ski/hakkaisan/winter/',onote:'',area:'muika',name:'六日町八海山スキー場',sub:'六日町エリアのスキー場（説明文は準備中）',x:17,y:22,w:4,d:4,kind:'ski',H:105,rw:100},
+ // ビオトープ：八海山麓スキー場の手前（浦佐エリアの南の端、川の手前）。2027年4月ごろ完成予定（2026-12-07 社長）。moved＝空き地の番号は変えない
+ {id:'biotope',area:'urasa',name:'ビオトープ',sub:'八海山麓の近くにできる、生きものが集まる池。2027年4月ごろ完成予定（説明文は準備中）',done:'2027-04',build_at:+new Date(2026,11,7),prep:'工事中：池の形に土を掘っています。春に水を入れて、草や生きものが戻ってくる場所になります',moved:true,x:29,y:15.9,w:1.9,d:2.3,kind:'biotope',pad:'#dfe9d2'},
  {id:'sanroku',open:'2026-12-25',src:'https://surfsnow.jp/guide/htm/r0964s.htm',onote:'',area:'urasa',name:'八海山麓スキー場',sub:'浦佐エリアのスキー場（説明文は準備中）',x:29,y:22,w:4,d:4,kind:'ski',H:105,rw:100}
 ];
 const isSki=p=>p.kind==='ski';
@@ -560,6 +562,22 @@ const DRAW={
  enraise:p=>{const {x,y,w,d}=p;let s=gable(x+.3,y+.3,w-.6,d-.6,24,24,{l:'#ffffff',r:'#e8eef8',roof:'#3f9b2a',rd:'#2c7a1c'})+win(x+.55,y+d-.3,.35,6,9,'#ffd27a')+winR(x+w-.3,y+.65,.35,6,9,'#bfe4ff');
   const [a,b]=P(x+w/2,y+d/2,58);s+=`<circle cx="${a}" cy="${b}" r="7" fill="#ff8a1d" stroke="${INK}" stroke-width="1.4"/>`+[[-10,-12],[0,-16],[10,-12],[14,-3]].map(([dx,dy])=>`<line x1="${a+dx*.7}" y1="${b+dy*.7}" x2="${a+dx}" y2="${b+dy}" stroke="#ff8a1d" stroke-width="2.4" stroke-linecap="round"/>`).join('');
   const [c,e]=P(x+w-.05,y+d/2+.1,14);s+=`<rect x="${c-2}" y="${e-12}" width="40" height="16" rx="4" fill="#fff" stroke="${INK}" stroke-width="1.4"/><text x="${c+18}" y="${e+.5}" font-size="10" text-anchor="middle" fill="#3f9b2a">EN.<tspan fill="#4a86d8">raise</tspan></text>`;return s},
+ // ビオトープ：完成したら池（水・岸の石・ヨシ・スイレンの葉・木の観察デッキ）、工事中は掘った土の池の形・くい・ロープ・作業員
+ biotope:p=>{const {x,y,w,d}=p,cx=x+w/2,cy=y+d/2-.05,rx=w/2-.25,ry=d/2-.3,ring=(k,z=0)=>Array.from({length:22},(_,i)=>{const t=i/22*Math.PI*2;return P(cx+Math.cos(t)*rx*k,cy+Math.sin(t)*ry*k,z)});
+  let s='';
+  if(isBuilt(p)){s+=poly(ring(1.08),'#c9b58f',1.2)+poly(ring(.92),'#6ec3e6',1.4)+`<polygon points="${pts(ring(.62))}" fill="#9ad7f0" opacity=".7"/>`;
+   for(let i=0;i<14;i++){const t=i/14*Math.PI*2+.2,[a,b]=P(cx+Math.cos(t)*rx*1.02,cy+Math.sin(t)*ry*1.02);s+=`<ellipse cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" rx="${3+(i%3)}" ry="2.2" fill="#a9adb8" stroke="${INK}" stroke-width=".8"/>`}
+   for(const [u,v] of [[-.5,.35],[.25,-.2],[.45,.3]]){const [a,b]=P(cx+u*rx,cy+v*ry);s+=`<ellipse cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" rx="5" ry="2.4" fill="#3f9b6a" stroke="${INK}" stroke-width=".7"/><circle cx="${(a+2).toFixed(1)}" cy="${(b-1).toFixed(1)}" r="1.6" fill="#ff9ec1"/>`}
+   for(const t of [2.4,2.7,3.0,5.6,5.9]){const [a,b]=P(cx+Math.cos(t)*rx*.98,cy+Math.sin(t)*ry*.98);for(let k=-1;k<=1;k++)s+=`<line x1="${(a+k*2).toFixed(1)}" y1="${b.toFixed(1)}" x2="${(a+k*3).toFixed(1)}" y2="${(b-14-Math.abs(k)*-3).toFixed(1)}" stroke="#8a7a3a" stroke-width="1.6" stroke-linecap="round"/>`}
+   s+=box(x+w-.45,y+.25,.35,.9,4,'#c98a4b','#a8743f','#dcae78');
+   const [sx,sy]=P(x+w-.15,y+d-.2);s+=`<line x1="${sx}" y1="${sy}" x2="${sx}" y2="${sy-20}" stroke="${INK}" stroke-width="2"/><rect x="${sx-20}" y="${sy-32}" width="40" height="14" rx="3" fill="#fff" stroke="${INK}" stroke-width="1.4"/><text x="${sx}" y="${sy-21.5}" font-size="9" font-weight="800" text-anchor="middle" fill="#2f7a2c">ビオトープ</text>`;
+   return s}
+  const pr=Math.max(0,Math.min(1,(Date.now()-p.build_at)/(+doneAt(p)-p.build_at)));
+  s+=poly(ring(1.05),'#e9dcc2',1)+poly(ring(.92),'#b08a5a',1.4)+`<polygon points="${pts(ring(.6))}" fill="#8f6d45"/>`;
+  if(pr>.6)s+=`<polygon points="${pts(ring(.6*(pr-.6)/.4+.05))}" fill="#7cc4e4" opacity=".85"/>`;
+  const st=ring(1.12).filter((_,i)=>i%3===0);s+=st.map(([a,b])=>`<line x1="${a.toFixed(1)}" y1="${b.toFixed(1)}" x2="${a.toFixed(1)}" y2="${(b-12).toFixed(1)}" stroke="#a8743f" stroke-width="2"/>`).join('')+`<polyline points="${st.concat([st[0]]).map(([a,b])=>a.toFixed(1)+','+(b-9).toFixed(1)).join(' ')}" fill="none" stroke="#ffc93c" stroke-width="1.4" stroke-dasharray="3 2"/>`;
+  const [mx,my]=P(x+w-.25,y+.35);s+=`<path d="M${mx-12},${my} q12,-16 24,0z" fill="#9b7448" stroke="${INK}" stroke-width="1.1"/>`;
+  return s+cone(x+.15,y+d-.1)+cone(x+w-.1,y+d-.3)+worker(x+.45,y+d+.1,'ham',.4)+worker(x+w-.3,y+d+.2,'carry',1.1,1.2,'y')},
  kanetsugu:p=>{const {x,y,w,d}=p,bx=x+.25,by=y+.3,bw=w-.5,bd=d-.6;
   if(isBuilt(p))return gable(bx,by,bw,bd,24,34,{l:'#fbf3e4',r:'#eadcc0',roof:'#3d4a5c',rd:'#2a3442'})+win(bx+.3,by+bd,.4,5,11,'#ffd27a')+winR(bx+bw,by+.5,.4,5,10,'#ffd27a');
   // 工事中：基礎＋柱と梁（骨組み）＋足場＋作業員
@@ -1521,7 +1539,7 @@ function renderRoads(){const st=ROADWORKS.map(r=>{const d=rwDone(r);return {r,d,
 
 /* ---------- 文字ラベル：重ならないように並べる ---------- */
 const tw=(t,fs)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)<256?fs*.62:fs),0);
-const FLAGH={street:70,juku:58,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,board:56,plaza:56,field:30,camp:32};
+const FLAGH={biotope:26,street:70,juku:58,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,board:56,plaza:56,field:30,camp:32};
 // 建物の名前の札は出さない。スキー場の名前だけ残す（2026-12-07 社長：ごちゃごちゃして見にくいので、一旦なくす）
 const SHOW_NAMES=false;
 const PLABELS=PLACES.filter(p=>SHOW_NAMES&&p.kind==='street').map(p=>{const gx=p.x+.15,A=P(gx,MAINY+.05),B=P(gx,MAINY+.95),a=(A[0]+B[0])/2,b=(A[1]+B[1])/2-56,w=tw(p.name,13)+26;// 商店街：入口の門の上の看板
