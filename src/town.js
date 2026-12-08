@@ -607,8 +607,8 @@ export class Town extends DurableObject {
       if (!IN_CLUB.includes(mine)) return fail('クラブのメンバーだけが見られます');
       return reply({ t: 'ok', zoom: info.zoom || '' });
     }
-    if (m.t === 'club-meet') { // 定例（曜日・時刻・ZoomのURL・通知）を決める・やめる
-      if (mine !== 'leader' && mine !== 'sub') return fail('代表・副代表だけが決められます');
+    if (m.t === 'club-meet') { // 定例（曜日・時刻・URL・通知）を決める・やめる。クラブのメンバーならだれでも（2026-12-08 社長）
+      if (!IN_CLUB.includes(mine)) return fail('クラブのメンバーだけが決められます');
       if (isFixed(cid)) return fail('このクラブの定例は運営が決めます');
       const r = checkMeet(m.v);
       if (r.error) return fail(r.error);

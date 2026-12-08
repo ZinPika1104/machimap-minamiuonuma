@@ -1329,10 +1329,10 @@ function openClub(c,keep,toBottom){c=c&&clubOf(c.id);if(!c)return;
  const pend=ms.filter(m=>m.role==='pending').length;
  const wk=c.weekly?(()=>{const w=c.weekly,m=nextMeet(w),inC=['leader','sub','member'].includes(r);
   const when=m?(m.live?'<b style="color:var(--pink)">いま開催中！</b>':m.today?`今日 ${w.start}〜（あと${meetLeft(+m.s-nowMs())}）`:`次回：${m.label} ${w.start}〜`)+(m.no?`　第${m.no}回`:''):'';
-  const own=mgr&&!isFixed(c.id);
+  const own=inClubRole(r)&&!isFixed(c.id); /* 定例はメンバーならだれでも決められる（2026-12-08 社長） */
   return `<div class="wk"><b>${meetWhen(w)} ${w.start}〜${w.end}（${isFixed(c.id)?'Zoom':'オンライン'}）</b><div class="m" style="margin:2px 0 8px">${when||(w.date?'この集まりは終わりました':'')}${own?`<br>${NOTIFY_L[String(w.notify??-1)]}`:''}</div>${inC?zoomBtn(w,c.id):'<p class="m" style="margin:0">クラブに入ると、開催日にマップの上にお知らせとZoomボタンが出ます。</p>'}${own?` <button class="sbtn" data-meet="${esc(c.id)}">定例を変える</button>`:''}</div>`})()
-  :(mgr&&!isFixed(c.id)?`<div class="wk"><b>オンラインで集まる日を決める</b><p class="m" style="margin:2px 0 8px">曜日（または日にち）と時間、ZoomやGoogle MeetのURL、通知のタイミングを決めると、メンバーのマップに「入る」ボタンが出て、時間になったら通知が届きます。</p><button class="sbtn pri" data-meet="${esc(c.id)}">決める</button></div>`:'');
- const wk2=meetEdit===c.id&&mgr&&!isFixed(c.id)?meetFormHTML(c):wk;
+  :(inClubRole(r)&&!isFixed(c.id)?`<div class="wk"><b>オンラインで集まる日を決める</b><p class="m" style="margin:2px 0 8px">曜日（または日にち）と時間、ZoomやGoogle MeetのURL、通知のタイミングを決めると、メンバーのマップに「入る」ボタンが出て、時間になったら通知が届きます。</p><button class="sbtn pri" data-meet="${esc(c.id)}">決める</button></div>`:'');
+ const wk2=meetEdit===c.id&&inClubRole(r)&&!isFixed(c.id)?meetFormHTML(c):wk;
  if(canChat&&clubTab==='chat'){chatRender(c,r,tabs,toBottom);return}
  if(mgr&&c.join==='invite'&&!clubCodes.has(c.id)&&window.machiClub)window.machiClub.code(c.id).then(v=>{clubCodes.set(c.id,v);const el=$('#cCodeShow');if(el&&openId==='club:'+c.id)el.textContent=v}).catch(()=>{});
  const hd=keep?{t:$('#hT')?.value||'',w:$('#hW')?.value||'',z:$('#hZ')?.value||''}:null,hf=document.activeElement?.id; // 書きかけは作り直しても残す
