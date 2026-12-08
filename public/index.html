@@ -179,6 +179,16 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 @keyframes starPop{0%{transform:scale(0) rotate(-120deg)}60%{transform:scale(1.8) rotate(10deg)}100%{transform:scale(1) rotate(0)}}
 @keyframes lvGlow{0%{box-shadow:0 3px 0 var(--ink),0 0 0 0 #ffc93caa}100%{box-shadow:0 3px 0 var(--ink),0 0 0 14px #ffc93c00}}
 @media (prefers-reduced-motion: reduce){#lvPill.glow{animation:none}#lvPill .gb b{transition:none}}
+/* 上の並びの街の札：みんなの点で街が育つ。文字は「街：村」だけ、下に細い棒（2026-12-08 社長） */
+#growPill{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;padding:0 10px;min-height:44px;font-weight:800;font-size:12px;line-height:1.1;cursor:pointer;white-space:nowrap}
+#growPill[hidden]{display:none}
+#growPill .gb{display:block;min-width:34px;height:5px;border-radius:999px;background:#e3e6ef;overflow:hidden}
+#growPill .gb b{display:block;height:100%;background:#2ec27e;transition:width .6s ease-out}
+#growTip{position:fixed;z-index:30;width:max-content;max-width:min(280px,calc(100% - 20px));padding:10px 14px;border-radius:16px;font-size:13px;font-weight:700;line-height:1.55}
+#growTip[hidden]{display:none}#growTip p{margin:0}#growTip b{color:#1a8f5a}
+#growYay{position:fixed;left:50%;top:56%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#c9f2dc;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 26px;text-align:center;font-weight:800;font-size:20px;color:var(--ink);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+#growYay.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+@media (prefers-reduced-motion: reduce){#growPill .gb b{transition:none}}
 .bhint{margin:0 0 10px;padding:8px 12px;border:2px dashed #8b5cf6;border-radius:12px;background:#f3eeff;font-weight:800;font-size:14px}
 body[data-tut=wakaru] #bList .tano{animation:tutPulse 1s ease-in-out infinite}
 /* チュートリアル中は、今やることのほかは押せない（2026-12-07 社長：順番どおりに進めるため）
@@ -376,6 +386,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
  <button id="clubsBtn" class="pill btn" aria-label="クラブの一覧">クラブ</button>
  <button id="online" class="pill btn" title="いまこの街にいる人" aria-label="いまこの街にいる人の一覧"><i></i><span id="onN">1</span><span class="onCap"> / 200</span>人</button>
  <button id="lvPill" class="pill btn" hidden></button>
+ <button id="growPill" class="pill btn" hidden aria-expanded="false" aria-controls="growTip"></button>
  <div id="clock" class="pill" title="南魚沼のいまの時刻"><span id="ckP">昼</span><b id="ckT">--:--</b></div>
  <div id="remind" role="status" aria-live="polite" hidden></div>
 </div>
@@ -397,6 +408,8 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 <div id="tut" role="dialog" aria-modal="true" aria-labelledby="tutT"><div id="tutCard"><div id="tutN" aria-live="polite"></div><h2 id="tutT"></h2><p id="tutP">まずは「読書会」に入ってみよう！<br>入るとレベルが上がるよ。</p><button type="button" id="tutGo">📖 読書会を見る</button></div></div>
 <div id="lvFx" aria-hidden="true"></div>
 <div id="yay" role="status" aria-live="polite"><i>LEVEL UP!</i><b></b><span></span></div>
+<div id="growYay" role="status" aria-live="polite"></div>
+<div id="growTip" class="pill" hidden></div>
 <div id="trial" class="pill">お試しモード：あなたの画面の中だけで動きます（保存されません）</div>
 <aside id="panel" aria-live="polite">
  <div id="ph"><h2 id="pTitle"></h2><p id="pSub"></p><button id="close" aria-label="閉じる">✕</button></div>
@@ -1089,6 +1102,42 @@ function flyStars(n,to,done){if(calm||!to||n<1){done();return}const t=to.getBoun
   a.onfinish=()=>{st.remove();if(--left===0)done()}}}
 $('#lvPill').onclick=setupOpen;
 window.machiPts?.on(m=>{if(m.up&&!trial)yay(m);if($('#setup').classList.contains('open'))renderLv();renderLvPill();checkTut()});
+/* 街の育ちぐあい（2026-12-08 社長）：みんなの合計点で街が段階的に育つ。段階は下がらない
+   ・上の並びに「街：村」と細い棒（今の段階の区切り at から、次の区切りまでの割合）。押すと短い説明と「町まであと◯点」
+   ・段階が上がったら：画面の真ん中に「街が「町」になりました！」（動きを減らす設定の人には出さない）
+   ・上のお知らせ欄に、上がってから24時間「街が「町」になりました」（renderRemind）
+   ・お試しモードでは、札もお知らせも飾りも出さない */
+const GROW_DAY=24*3600e3;
+let growKey='',growDecoN=null;
+function growPct(g){if(!g.next)return 100;const lo=+g.at||0,span=(+g.total+(+g.next.need||0))-lo;return span>0?Math.max(0,Math.min(100,(+g.total-lo)/span*100)):100}
+function renderGrow(){const el=$('#growPill'),g=window.machiGrow?.last,on=!trial&&!!g&&+g.n>=1;
+ const dn=on?+g.n:0;if(dn!==growDecoN){growDecoN=dn;renderGrowDeco(dn)}
+ const key=on?`${g.n}|${g.name}|${g.total}|${g.at}|${g.next?g.next.name+g.next.need:''}`:'';if(key===growKey)return;growKey=key;el.hidden=!on;
+ if(!on){growTipClose();return}
+ const pc=growPct(g),rest=g.next?`。${g.next.name}まであと${g.next.need}点`:'';
+ el.setAttribute('aria-label',`街：${g.name}${rest}。押すと説明が出ます`);
+ const b=el.querySelector('.gb b');
+ if(b&&el.querySelector('.gt')){el.querySelector('.gt').textContent=`街：${g.name}`;b.style.width=pc+'%'}
+ else el.innerHTML=`<span class="gt">街：${esc(g.name)}</span><span class="gb" aria-hidden="true"><b style="width:${pc}%"></b></span>`;
+ if(!$('#growTip').hidden)growTipFill()}
+/* 押したときの説明。携帯の帯は狭いので「あと◯点」はここにだけ出す */
+function growTipFill(){const g=window.machiGrow?.last;if(!g)return;
+ $('#growTip').innerHTML=`<p><b>街：${esc(g.name)}</b></p><p>街のみんなの足あとで、街が育ちます。段階は下がりません</p>`+(g.next?`<p>${esc(g.next.name)}まであと<b>${+g.next.need}点</b></p>`:'')}
+function growTipClose(){$('#growTip').hidden=true;$('#growPill').setAttribute('aria-expanded','false')}
+$('#growPill').onclick=e=>{e.stopPropagation();const t=$('#growTip');if(!t.hidden){growTipClose();return}
+ growTipFill();t.hidden=false;const r=$('#growPill').getBoundingClientRect();t.style.top=(r.bottom+8)+'px';
+ const w=t.getBoundingClientRect().width;t.style.left=Math.max(10,Math.min(innerWidth-10-w,r.left+r.width/2-w/2))+'px';$('#growPill').setAttribute('aria-expanded','true')};
+document.addEventListener('click',e=>{if(!$('#growTip').hidden&&!e.target.closest('#growTip'))growTipClose()});
+/* 地図の上の、段階に合わせた飾り（Task 5 で中身を作る）。n は段階（1始まり）、0 は「飾りなし」（お試しモード・まだ届いていない） */
+function renderGrowDeco(n){}
+/* 段階が上がったとき：真ん中に約2秒お祝い＋紙ふぶき（自分のレベルアップの札と重ならないよう少し下）。動きを減らす設定の人は、上のお知らせの文だけ */
+function growYay(g){if(calm||trial)return;confetti();const el=$('#growYay');el.textContent=`街が「${g.name}」になりました！`;
+ setTimeout(()=>el.classList.add('show'),200);clearTimeout(growYay.t);growYay.t=setTimeout(()=>el.classList.remove('show'),2200)}
+/* お知らせ欄の行（renderRemind から）。工事のお知らせと同じ形で、バッジは「祝」 */
+function growRemindHTML(){const g=window.machiGrow?.last;if(trial||!g||!g.upAt||+g.n<2||Date.now()-+g.upAt>=GROW_DAY)return '';const d=new Date(+g.upAt);
+ return `<div class="rm" style="--cc:#2ec27e"><span class="cbadge" style="background:#2ec27e">祝</span><span class="rt"><b>街が「${esc(g.name)}」になりました</b><span>${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）・みんなの足あとのおかげです</span></span></div>`}
+window.machiGrow?.on(g=>{if(g?.up)growYay(g);renderGrow();remindKey=null;renderRemind()});
+renderGrow();
 /* はじめのチュートリアル（飛ばせない）：① 読書会に入る（2026-12-06 社長）→ ② 浦佐の広場の掲示板に書く → ③ 「わかる」を押す（2026-12-07 社長）
    ・点：ID1＋読書会2＝3点でLv2、書く1＋わかる1＝5点で「Lv3まであと1点」
    ・入った／書いたかは、部屋の側の点の記録で見る（machiPts.last.dokusho・board）
@@ -1470,7 +1519,7 @@ function renderRemind(){const el=$('#remind');if(!el)return;
  // 工事が完成する日（牧之通り・イルミ・新幹線の線路）も、同じ形で「今日は○○の完成日！」（2026-12-07 社長）
  let works=[];try{works=ROADWORKS.filter(isToday)}catch{}
  const wHtml=works.map(r=>{const t=startOf(r);return `<div class="rm" style="--cc:#ffc93c"><span class="cbadge" style="background:#ffc93c;color:${INK}">祝</span><span class="rt"><b>今日は${esc(r.name)}の${r.word}日！</b><span>${t.getMonth()+1}月${t.getDate()}日（${WD[t.getDay()]}）・${r.word==='点灯'?'夜になったら明かりがつきます':r.word==='開通'?'新幹線が走りはじめます':'工事が終わりました'}</span></span><button type="button" class="zbtn" data-go="${r.area}">見に行く</button></div>`}).join('');
- const all=updRemindHTML()+wHtml+html;
+ const all=updRemindHTML()+growRemindHTML()+wHtml+html;renderGrow();
  if(all!==remindKey){remindKey=all;el.innerHTML=all;el.hidden=!all}}
 /* お知らせを押したら：工事は「見に行く」でその場所へ、クラブ（読書会など）はカードを押すとそのクラブを開く（2026-12-07 社長） */
 /* 週1回のアップデートのまとめ（2026-12-08 社長：使う人が、毎週なにが新しくなったか分かるように）

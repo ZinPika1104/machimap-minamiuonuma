@@ -389,12 +389,14 @@ export class Town extends DurableObject {
     this.sql.exec("INSERT INTO kv (k, v) VALUES ('grow_stage', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", String(n));
     return n;
   }
-  /** 全員に配る街の段階。upAt は最後に段階が上がった時刻（お知らせを24時間出すのに使う） */
+  /** 全員に配る街の段階。at は今の段階の下の区切り、upAt は最後に段階が上がった時刻（お知らせを24時間出すのに使う） */
   growMsg(up = false) {
     const total = this.townTotal();
-    const s = stageOf(total, this.growReached(), this.growStages());
+    const st = this.growStages();
+    const s = stageOf(total, this.growReached(), st);
     const upAt = Number(this.sql.exec("SELECT v FROM kv WHERE k = 'grow_up_at'").toArray()[0]?.v) || null;
-    return { t: 'grow', n: s.n, name: s.name, total, next: s.next, upAt, ...(up ? { up: true } : {}) };
+    // at：今の段階に届く合計点（上の帯の進み具合の棒に使う）
+    return { t: 'grow', n: s.n, name: s.name, total, at: st[s.n - 1], next: s.next, upAt, ...(up ? { up: true } : {}) };
   }
   /** 点が入ったあとに呼ぶ。段階が上がったら覚えて、全員に知らせ、通知も出す（街の通知の回数には数えない） */
   checkGrow(now = Date.now()) {
