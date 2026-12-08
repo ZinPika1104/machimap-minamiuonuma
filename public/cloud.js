@@ -57,6 +57,10 @@
   const lvCbs = new Set();
   const lvBox = { list: [], on(cb) { lvCbs.add(cb); return () => lvCbs.delete(cb); } };
   window.machiLvup = lvBox;
+  // 街の育ちぐあい（段階・合計・次の段階。部屋の側が数えて送ってくる）
+  const growCbs = new Set();
+  const growBox = { last: null, on(cb) { growCbs.add(cb); return () => growCbs.delete(cb); } };
+  window.machiGrow = growBox;
   function connect() {
     clearTimeout(retryTimer); retryTimer = null;
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -90,6 +94,9 @@
       } else if (m.t === 'pts') { // 自分の点とレベル
         ptsBox.last = m;
         for (const cb of ptsCbs) { try { cb(m); } catch (err) { console.error(err); } }
+      } else if (m.t === 'grow') { // 街の育ちぐあい
+        growBox.last = m;
+        for (const cb of growCbs) { try { cb(m); } catch (err) { console.error(err); } }
       } else if (m.t === 'lvups' || m.t === 'lvup') { // 街のだれかのレベルアップ（流れる欄・お祝い）
         if (m.t === 'lvups') lvBox.list = Array.isArray(m.list) ? m.list.slice(-3) : [];
         else lvBox.list = lvBox.list.concat({ nick: m.nick, lv: m.lv, at: m.at }).slice(-3);

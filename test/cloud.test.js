@@ -172,6 +172,17 @@ describe('cloud.js', () => {
     expect(window.machiPts.last.lv).toBe(2);
     expect(got).toEqual([3]);
   });
+  it('街の育ちぐあい（grow）を覚えて、知らせる先に渡す', async () => {
+    const { ws } = await load();
+    const got = [];
+    window.machiGrow.on((m) => got.push(m.name));
+    expect(window.machiGrow.last).toBe(null);
+    ws().open();
+    const g = { t: 'grow', n: 2, name: '村', total: 12, next: { name: '町', need: 18 }, upAt: 1, up: true };
+    ws().msg(g);
+    expect(window.machiGrow.last).toEqual(g);
+    expect(got).toEqual(['村']);
+  });
   it('名札の一覧にレベル（lv）を通す', async () => {
     const { room, ws } = await load();
     let peers = null;
