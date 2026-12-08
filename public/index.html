@@ -180,9 +180,11 @@ form button{justify-self:start;border:2px solid var(--ink);border-radius:999px;b
 @keyframes lvGlow{0%{box-shadow:0 3px 0 var(--ink),0 0 0 0 #ffc93caa}100%{box-shadow:0 3px 0 var(--ink),0 0 0 14px #ffc93c00}}
 @media (prefers-reduced-motion: reduce){#lvPill.glow{animation:none}#lvPill .gb b{transition:none}}
 /* 上の並びの街の札：みんなの点で街が育つ。文字は「街：村」だけ、下に細い棒（2026-12-08 社長） */
-#growPill{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;padding:0 10px;min-height:44px;font-weight:800;font-size:12px;line-height:1.1;cursor:pointer;white-space:nowrap}
+/* 帯を1段も増やさない（2026-12-08）：残りの幅に入る大きさにして、長い名前は「…」で切る（全部の名前は読み上げと説明に） */
+#growPill{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:3px;padding:0 8px;min-height:44px;font-weight:800;font-size:11px;line-height:1.1;cursor:pointer;white-space:nowrap;flex:1 1 0;min-width:0;max-width:max-content}
+#growPill .gt{display:block;overflow:hidden;text-overflow:ellipsis}
 #growPill[hidden]{display:none}
-#growPill .gb{display:block;min-width:34px;height:5px;border-radius:999px;background:#e3e6ef;overflow:hidden}
+#growPill .gb{display:block;height:4px;border-radius:999px;background:#e3e6ef;overflow:hidden}
 #growPill .gb b{display:block;height:100%;background:#2ec27e;transition:width .6s ease-out}
 #growTip{position:fixed;z-index:30;width:max-content;max-width:min(280px,calc(100% - 20px));padding:10px 14px;border-radius:16px;font-size:13px;font-weight:700;line-height:1.55}
 #growTip[hidden]{display:none}#growTip p{margin:0}#growTip b{color:#1a8f5a}
