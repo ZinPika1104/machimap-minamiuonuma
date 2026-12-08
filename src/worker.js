@@ -2,6 +2,7 @@
 export { Town } from './town.js';
 import { keyMatches } from './rules.js';
 import { publicKeyOf } from './webpush.js';
+import { serveMedia } from './media.js';
 
 export default {
   async fetch(req, env) {
@@ -27,6 +28,7 @@ export default {
       }
       return res;
     }
+    if (url.pathname.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD')) return serveMedia(req, env.ASSETS);
     return env.ASSETS.fetch(req);
   },
   // 決まった時刻の仕事（wrangler.jsonc の triggers）：毎週月曜20:30（日本時間）＝ 月曜11:30（世界時）に読書会のお知らせ
