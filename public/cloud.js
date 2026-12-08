@@ -225,6 +225,8 @@
     leave: (club) => request({ t: 'club-leave', club }).then((m) => !!m.folded),
     act: (club, act, uid) => request({ t: 'club-act', club, act, uid }),
     code: (club) => request({ t: 'club-code', club }).then((m) => m.code || ''),
+    meet: (club, v) => request({ t: 'club-meet', club, v }), // 定例を決める（v が null ならやめる）
+    zoom: (club) => request({ t: 'club-zoom', club }).then((m) => m.zoom || ''), // ZoomのURL（メンバーだけ）
   };
   // クラブのチャット（メンバーだけ）
   window.machiChat = {

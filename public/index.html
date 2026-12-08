@@ -266,6 +266,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
 .zbtn.off{background:#d7dae3;color:var(--sub);box-shadow:none;cursor:not-allowed}
 .wk{border:2px solid var(--ink);border-radius:14px;padding:10px 12px;margin:10px 0;background:#fff}
 .wk .m{font-size:13px;color:var(--sub)}
+#fMeet .ml{display:grid;gap:2px;font-size:12px;font-weight:700;color:var(--sub);margin:6px 0}#fMeet .ml[hidden]{display:none}#fMeet .mt{display:grid;grid-template-columns:1fr 1fr;gap:8px}#fMeet input,#fMeet select{width:100%;box-sizing:border-box}#fMeet .sbtn,#fMeet .del{margin:6px 6px 0 0}
 #pb .build .bar{height:14px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff;margin:6px 0}
 #pb .build .bar i{display:block;height:100%;background:var(--yel)}
 #pb .cd{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums}
@@ -981,6 +982,7 @@ $('#pb').addEventListener('click',async e=>{const gp=e.target.closest('[data-gop
  const d=e.target.closest('[data-del]');if(d&&db){try{await db.doc('events/'+d.dataset.del).delete()}catch(err){toast('取り下げできませんでした')}}});
 $('#pb').addEventListener('submit',async e=>{e.preventDefault();if(!db||!uid||e.target.id==='bForm')return;// 目安箱の送信は掲示板の処理で受ける
  if(e.target.id==='fClub'){await createClub();return}
+ if(e.target.id==='fMeet'){await saveMeet();return}
  if(e.target.id==='fCode'){await joinByCode();return}
  if(e.target.id==='fPlot'){const pl=PLOTS.find(p=>'plot:'+p.id===openId);const t=$('#kT').value.trim(),dt=$('#kD').value,h=$('#kH').value.trim(),fc=$('#kC')?.value;if(!pl||!t||!/^\d{4}-\d\d-\d\d$/.test(dt))return;if(plotEv(pl)||clubAt(pl)){toast('ほかの人が先に使いました');return}
   if(!myLeadClubs().some(c=>c.id===fc)){toast('クラブの代表・副代表だけが登録できます');return}
@@ -1265,6 +1267,7 @@ function clubCreateHTML(pl){if(!live||!canWrite)return '';
  <div class="cols-mini" id="cCols">${COLS.map(c=>`<button type="button" style="background:${c}" data-cc="${c}" aria-label="クラブの色" aria-pressed="${c===cpick}"></button>`).join('')}</div>
  <select id="cJ" aria-label="入り方">${Object.entries(JOINS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
  <input id="cA" maxlength="40" placeholder="どんなクラブ？（40字まで）" aria-label="クラブの紹介">
+ <p class="note" style="margin:4px 0 8px">作ったあと、クラブの画面で「Zoomで集まる日」（ZoomのURL・通知のタイミング）を決められます。オンラインのクラブにも使えます。</p>
  <button>クラブを作る</button></form>`}
 async function createClub(){const pl=PLOTS.find(p=>'plot:'+p.id===openId);if(!pl||!window.machiClub||!uid)return;
  if(clubAt(pl)||plotEv(pl)){toast('ほかの人が先に使いました');return}if(myClubs().length>=MY_MAX){toast(`入れるクラブは${MY_MAX}つまでです`);return}
@@ -1296,7 +1299,8 @@ async function clubAct(act,cid,u){const c=clubOf(cid);if(!c||!window.machiClub)r
 function clubEvRow(e){const pl=e.plot&&PLOTS.find(p=>p.id===e.plot);const t=pl?(isToday(e)?'今日開催！':`${md(e)} ${e.time||''}　あと${left(e)}`):(e.when||'');
  return `<button class="place-row" ${pl?`data-goplot="${pl.id}"`:`data-go="${esc(e.place)}"`}><b>${esc(e.title)}</b><span data-cd="${esc(e.id)}">${esc(t)}</span><span>行きたい ${count(e.id)}人</span></button>`}
 function openClub(c,keep,toBottom){c=c&&clubOf(c.id);if(!c)return;
- if(openId!=='club:'+c.id){clubTab='info';chatOff()} // 別のクラブを開いたら、最初は「クラブ」のタブ
+ if(openId!=='club:'+c.id){clubTab='info';chatOff();meetEdit=null}
+ if(keep&&meetEdit===c.id&&$('#fMeet'))return; /* 定例を書いている途中は作り直さない */ // 別のクラブを開いたら、最初は「クラブ」のタブ
  openId='club:'+c.id;$('#panel').classList.add('open');
  const pl=PLOTS.find(p=>p.id===c.plot),an=pl?AREAS.find(a=>a.id===pl.area).name:'',ms=members.filter(m=>m.club===c.id),n=clubMembers(c.id).length,r=myRole(c.id),boss=r==='leader',mgr=boss||r==='sub';
  const canChat=chatOn()&&inClubRole(r);if(!canChat&&clubTab==='chat'){clubTab='info';chatOff()}
@@ -1316,10 +1320,13 @@ function openClub(c,keep,toBottom){c=c&&clubOf(c.id);if(!c)return;
  const pend=ms.filter(m=>m.role==='pending').length;
  const wk=c.weekly?(()=>{const w=c.weekly,m=nextMeet(w),inC=['leader','sub','member'].includes(r);
   const when=m?(m.live?'<b style="color:var(--pink)">いま開催中！</b>':m.today?`今日 ${w.start}〜（あと${meetLeft(+m.s-nowMs())}）`:`次回：${m.label} ${w.start}〜`)+(m.no?`　第${m.no}回`:''):'';
-  return `<div class="wk"><b>毎週${WD[w.dow]}曜 ${w.start}〜${w.end}（Zoom）</b><div class="m" style="margin:2px 0 8px">${when}</div>${inC?zoomBtn(w):'<p class="m" style="margin:0">クラブに入ると、開催日にマップの上にお知らせとZoomボタンが出ます。</p>'}</div>`})():'';
+  const own=mgr&&!isFixed(c.id);
+  return `<div class="wk"><b>${meetWhen(w)} ${w.start}〜${w.end}（Zoom）</b><div class="m" style="margin:2px 0 8px">${when||(w.date?'この集まりは終わりました':'')}${own?`<br>${NOTIFY_L[String(w.notify??-1)]}`:''}</div>${inC?zoomBtn(w,c.id):'<p class="m" style="margin:0">クラブに入ると、開催日にマップの上にお知らせとZoomボタンが出ます。</p>'}${own?` <button class="sbtn" data-meet="${esc(c.id)}">定例を変える</button>`:''}</div>`})()
+  :(mgr&&!isFixed(c.id)?`<div class="wk"><b>Zoomで集まる日を決める</b><p class="m" style="margin:2px 0 8px">曜日（または日にち）と時間、ZoomのURL、通知のタイミングを決めると、メンバーのマップにZoomボタンが出て、時間になったら通知が届きます。</p><button class="sbtn pri" data-meet="${esc(c.id)}">決める</button></div>`:'');
+ const wk2=meetEdit===c.id&&mgr&&!isFixed(c.id)?meetFormHTML(c):wk;
  if(canChat&&clubTab==='chat'){chatRender(c,r,tabs,toBottom);return}
  if(mgr&&c.join==='invite'&&!clubCodes.has(c.id)&&window.machiClub)window.machiClub.code(c.id).then(v=>{clubCodes.set(c.id,v);const el=$('#cCodeShow');if(el&&openId==='club:'+c.id)el.textContent=v}).catch(()=>{});
- $('#pb').innerHTML=`${tabs}${c.about?`<p style="margin:0 0 8px">${esc(c.about)}</p>`:''}${act}${wk}
+ $('#pb').innerHTML=`${tabs}${c.about?`<p style="margin:0 0 8px">${esc(c.about)}</p>`:''}${act}${wk2}
  <h3>これからの予定</h3>${evs.length?evs.map(clubEvRow).join(''):'<p class="empty">まだ予定はありません。</p>'}
  ${mgr?'<p class="note">空き地をタップすると、このクラブの予定として開拓できます（工事中になって、当日に完成します）。</p>':''}
  <h3>メンバー（${n}人${mgr&&pend?`・申請 ${pend}件`:''}）</h3>${order.filter(m=>mgr||m.role!=='pending').map(memRow).join('')}`}
@@ -1387,7 +1394,8 @@ $('#pb').addEventListener('keydown',e=>{if(e.target.id==='cText'&&e.key==='Enter
 $('#pb').addEventListener('submit',async e=>{if(e.target.id!=='cForm')return;e.preventDefault();const ta=$('#cText'),t=ta.value.trim(),btn=e.target.querySelector('button'),cid=chat.club;
  if(!t||!cid){toast('書く内容がありません');return}if(clen(t)>CMAX){toast(`${CMAX}字までです`);return}
  btn.disabled=true;try{await window.machiChat.send(cid,t);ta.value='';const el=$('#cLeft');if(el)el.textContent=`あと${CMAX}字`}catch(err){boardErr(err,'送れませんでした')}finally{btn.disabled=false}});
-$('#pb').addEventListener('change',async e=>{if(e.target.id!=='cMute')return;const cid=e.target.dataset.cid,on=!e.target.checked;
+$('#pb').addEventListener('change',async e=>{if(e.target.id==='mR'){const o=e.target.value==='once';$('#mWw').hidden=o;$('#mDw').hidden=!o;return}
+ if(e.target.id!=='cMute')return;const cid=e.target.dataset.cid,on=!e.target.checked;
  try{await window.machiChat.mute(cid,on);chat.muted=on;toast(on?'このクラブの通知を切りました':'このクラブの通知を受け取ります')}catch(err){e.target.checked=!e.target.checked;boardErr(err,'変えられませんでした')}});
 $('#pb').addEventListener('click',async e=>{const tb=e.target.closest('[data-ctab]');
  if(tb){clubTab=tb.dataset.ctab;const cid=tb.dataset.cid;if(clubTab==='chat')chatLoad(cid);else{chatOff();openClub({id:cid},true)}return}
@@ -1398,6 +1406,10 @@ $('#pb').addEventListener('click',async e=>{const tb=e.target.closest('[data-cta
  const dl=e.target.closest('[data-cdel]');if(dl){if(!confirm('この書き込みを消しますか？'))return;try{await window.machiChat.del(cid,dl.dataset.cdel);toast('消しました')}catch(err){boardErr(err,'消せませんでした')}return}
  const rp=e.target.closest('[data-crep]');if(rp){if(!confirm('この書き込みを運営に報告しますか？\n（悪口・個人情報などが書かれているとき）'))return;try{await window.machiChat.report(cid,rp.dataset.crep);toast('報告しました')}catch(err){boardErr(err,'報告できませんでした')}return}});
 
+$('#pb').addEventListener('click',async e=>{
+ const me1=e.target.closest('[data-meet]');if(me1){meetEdit=me1.dataset.meet;const cz=meetEdit;if(!clubZooms.has(cz)&&window.machiClub?.zoom){try{clubZooms.set(cz,await window.machiClub.zoom(cz))}catch{}}openClub({id:cz},false);return}
+ const mx=e.target.closest('[data-meetx]');if(mx){meetEdit=null;openClub({id:mx.dataset.meetx},true);return}
+ const mo=e.target.closest('[data-meetoff]');if(mo){if(!confirm('定例をやめますか？（ZoomのURLと通知の予定も消えます）'))return;try{await window.machiClub.meet(mo.dataset.meetoff,null);clubZooms.set(mo.dataset.meetoff,'');meetEdit=null;toast('定例をやめました');openClub({id:mo.dataset.meetoff},true)}catch(err){boardErr(err,'変えられませんでした')}return}});
 $('#pb').addEventListener('click',e=>{const cc=e.target.closest('[data-cc]');if(cc){cpick=cc.dataset.cc;[...$('#cCols').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.cc===cpick));return}
  const cl=e.target.closest('[data-club]');if(cl){const c=clubOf(cl.dataset.club);openClub(c);const pl=c&&PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}return}
  const ca=e.target.closest('[data-ca]');if(ca)clubAct(ca.dataset.ca,ca.dataset.cid,ca.dataset.u)});
@@ -1424,19 +1436,22 @@ const NOW_FIX=(()=>{const m=/[?&]now=([\d\-T:]+)/.exec(location.search);const t=
 const nowMs=()=>Date.now()+NOW_FIX;
 const WD='日月火水木金土';
 function nextMeet(w){const n=new Date(nowMs()),hm=s=>s.split(':').map(Number);const [sh,sm]=hm(w.start),[eh,em]=hm(w.end);
+ if(w.date){const [y,mo,dd]=w.date.split('-').map(Number),s=new Date(y,mo-1,dd,sh,sm),e=new Date(y,mo-1,dd,eh,em);if(+e<=+n)return null; /* 1回だけの集まり */
+  return {s,e,no:null,today:new Date(y,mo-1,dd).toDateString()===n.toDateString(),live:+n>=+s,label:`${mo}月${dd}日（${WD[s.getDay()]}）`}}
  for(let k=0;k<8;k++){const d=new Date(n.getFullYear(),n.getMonth(),n.getDate()+k);if(d.getDay()!==w.dow)continue;
   const s=new Date(d.getFullYear(),d.getMonth(),d.getDate(),sh,sm),e=new Date(d.getFullYear(),d.getMonth(),d.getDate(),eh,em);if(+e<=+n)continue;
   let no=null;if(w.base?.date){const [y,m,dd]=w.base.date.split('-').map(Number);no=w.base.n+Math.round((+new Date(d.getFullYear(),d.getMonth(),d.getDate())-+new Date(y,m-1,dd))/(7*DAY))}
   return {s,e,no,today:k===0,live:+n>=+s,label:`${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）`}}
  return null}
 const meetLeft=ms=>{const m=Math.max(0,Math.ceil(ms/6e4));return m>=60?`${Math.floor(m/60)}時間${m%60?m%60+'分':''}`:`${m}分`};
-const zoomBtn=w=>w.zoom?`<a class="zbtn" href="${esc(w.zoom)}" target="_blank" rel="noopener">Zoomに入る</a>`:`<span class="zbtn off" title="ZoomのURLがまだ設定されていません">Zoom（URL準備中）</span>`;
+const zoomBtn=(w,cid)=>{let z=w.zoom||'';if(!z&&cid&&!isFixed(cid)){if(clubZooms.has(cid))z=clubZooms.get(cid);else{fetchZoom(cid);return `<span class="zbtn off">Zoom（読み込み中）</span>`}}
+ return z?`<a class="zbtn" href="${esc(z)}" target="_blank" rel="noopener">Zoomに入る</a>`:`<span class="zbtn off" title="ZoomのURLがまだ設定されていません">Zoom（URL準備中）</span>`};
 // 自分が入っているクラブのうち、今日が定例の日のもの → 画面上部にお知らせ
 let remindKey='';
 function renderRemind(){const el=$('#remind');if(!el)return;
  const list=clubs.filter(c=>c.weekly&&['leader','sub','member'].includes(myRole(c.id))).map(c=>({c,m:nextMeet(c.weekly)})).filter(x=>x.m&&x.m.today);
  const html=list.map(({c,m})=>{const w=c.weekly,st=m.live?'<b class="lv">開催中！</b>':`あと${meetLeft(+m.s-nowMs())}`;
-  return `<div class="rm" data-club="${esc(c.id)}" role="button" tabindex="0" aria-label="${esc(c.name)}を開く" style="--cc:${c.col};cursor:pointer"><span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span><span class="rt"><b>今日は${esc(c.name)}${m.no?`（第${m.no}回）`:''}</b><span>${w.start}〜${w.end}・<span class="rl">${st}</span></span></span>${zoomBtn(w)}</div>`}).join('');
+  return `<div class="rm" data-club="${esc(c.id)}" role="button" tabindex="0" aria-label="${esc(c.name)}を開く" style="--cc:${c.col};cursor:pointer"><span class="cbadge" style="background:${c.col}">${esc(c.mark)}</span><span class="rt"><b>今日は${esc(c.name)}${m.no?`（第${m.no}回）`:''}</b><span>${w.start}〜${w.end}・<span class="rl">${st}</span></span></span>${zoomBtn(w,c.id)}</div>`}).join('');
  // 工事が完成する日（牧之通り・イルミ・新幹線の線路）も、同じ形で「今日は○○の完成日！」（2026-12-07 社長）
  let works=[];try{works=ROADWORKS.filter(isToday)}catch{}
  const wHtml=works.map(r=>{const t=startOf(r);return `<div class="rm" style="--cc:#ffc93c"><span class="cbadge" style="background:#ffc93c;color:${INK}">祝</span><span class="rt"><b>今日は${esc(r.name)}の${r.word}日！</b><span>${t.getMonth()+1}月${t.getDate()}日（${WD[t.getDay()]}）・${r.word==='点灯'?'夜になったら明かりがつきます':r.word==='開通'?'新幹線が走りはじめます':'工事が終わりました'}</span></span><button type="button" class="zbtn" data-go="${r.area}">見に行く</button></div>`}).join('');
@@ -1447,9 +1462,41 @@ function goClub(id){const c=clubOf(id);if(!c)return;const pl=PLOTS.find(p=>p.id=
 $('#remind')?.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){goArea(b.dataset.go);return}
  if(e.target.closest('a,button'))return;const c=e.target.closest('[data-club]');if(c)goClub(c.dataset.club)});
 $('#remind')?.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-club]')){e.preventDefault();goClub(e.target.dataset.club)}});
+/* だれでも作れるクラブの定例（2026-12-08 社長：個人でクラブを作り、ZoomのURLを貼って、決めたタイミングで通知を送れるように）
+   部屋の側の中身 meet（{rep:'weekly',dow}か{rep:'once',date}＋start・end・notify）を、読書会と同じ形（weekly）にそろえて表示する */
+const HMok=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+function meetToW(m){if(!m||typeof m!=='object'||!HMok(m.start)||!HMok(m.end))return null;const notify=[-1,0,10,30,60].includes(+m.notify)?+m.notify:-1;
+ if(m.rep==='weekly'&&Number.isInteger(m.dow)&&m.dow>=0&&m.dow<=6)return {dow:m.dow,start:m.start,end:m.end,notify};
+ if(m.rep==='once'&&/^\d{4}-\d\d-\d\d$/.test(m.date)){const [y,mo,d]=m.date.split('-').map(Number);return {date:m.date,dow:new Date(y,mo-1,d).getDay(),start:m.start,end:m.end,notify}}
+ return null}
+const clubZooms=new Map(),meetSeen=new Map(),zoomAsk=new Set(); // ZoomのURL（メンバーにだけ届く）
+function fetchZoom(cid){if(zoomAsk.has(cid)||!window.machiClub?.zoom)return;zoomAsk.add(cid);
+ window.machiClub.zoom(cid).then(v=>{clubZooms.set(cid,v);remindKey='';renderRemind();if(openId==='club:'+cid&&clubTab==='info'&&meetEdit!==cid)openClub({id:cid},true)}).catch(()=>{}).finally(()=>zoomAsk.delete(cid))}
+const NOTIFY_L={'-1':'通知しない','0':'始まる時刻に通知','10':'10分前に通知','30':'30分前に通知','60':'1時間前に通知'};
+const meetWhen=w=>w.date?(()=>{const [y,m,d]=w.date.split('-').map(Number);return `${m}月${d}日（${WD[w.dow]}）`})():`毎週${WD[w.dow]}曜`;
+let meetEdit=null; // 定例を書き換えているクラブ
+function meetFormHTML(c){const w=c.weekly||{},rep=w.date?'once':'weekly',td=new Date(nowMs()),ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+ const z=clubZooms.get(c.id)||'';
+ return `<form id="fMeet" class="wk" data-cid="${esc(c.id)}"><b>Zoomで集まる日</b>
+ <label class="ml">くりかえし<select id="mR"><option value="weekly"${rep==='weekly'?' selected':''}>毎週</option><option value="once"${rep==='once'?' selected':''}>1回だけ</option></select></label>
+ <label class="ml" id="mWw"${rep==='once'?' hidden':''}>曜日<select id="mW">${[...WD].map((x,i)=>`<option value="${i}"${(w.dow??td.getDay())===i?' selected':''}>${x}曜</option>`).join('')}</select></label>
+ <label class="ml" id="mDw"${rep==='weekly'?' hidden':''}>日にち<input id="mD" type="date" min="${ymd(td)}" value="${esc(w.date||ymd(td))}"></label>
+ <div class="mt"><label class="ml">はじまり<input id="mS" type="time" required value="${esc(w.start||'21:00')}"></label><label class="ml">おわり<input id="mE" type="time" required value="${esc(w.end||'22:00')}"></label></div>
+ <label class="ml">ZoomのURL<input id="mZ" type="url" inputmode="url" maxlength="300" placeholder="https://…zoom.us/j/…" value="${esc(z)}"></label>
+ <label class="ml">通知<select id="mN">${Object.entries(NOTIFY_L).sort((a,b)=>+a[0]-+b[0]).map(([k,v])=>`<option value="${k}"${String(w.notify??30)===k?' selected':''}>${v}</option>`).join('')}</select></label>
+ <p class="note" style="margin:4px 0 8px">ZoomのURLは、クラブのメンバーにだけ見えます。通知は、メンバーのうち通知をオンにしている人に届きます。</p>
+ <button>保存する</button><button type="button" class="sbtn" data-meetx="${esc(c.id)}">もどる</button>${c.weekly?`<button type="button" class="del" data-meetoff="${esc(c.id)}">定例をやめる</button>`:''}</form>`}
+async function saveMeet(){const f=$('#fMeet');if(!f||!window.machiClub?.meet)return;const cid=f.dataset.cid,rep=$('#mR').value;
+ const v={rep,start:$('#mS').value,end:$('#mE').value,zoom:$('#mZ').value.trim(),notify:+$('#mN').value,...(rep==='weekly'?{dow:+$('#mW').value}:{date:$('#mD').value})};
+ if(v.end<=v.start){toast('おわりは、はじまりより後にしてください');return}
+ const btn=f.querySelector('button:not([type])');btn.disabled=true;
+ try{await window.machiClub.meet(cid,v);clubZooms.set(cid,v.zoom);meetSeen.delete(cid);meetEdit=null;toast(v.notify<0?'定例を保存しました':'定例を保存しました。時間になったらメンバーに通知します');openClub({id:cid},true)}
+ catch(err){boardErr(err,'保存できませんでした')}finally{btn.disabled=false}}
 function subClubs(d){
  d.collection('clubs').limit(300).onSnapshot(s=>{const used=new Set(FIXED_CLUBS.map(c=>c.plot));clubs=FIXED_CLUBS.concat(s.docs.filter(x=>!FIXED_CLUBS.some(c=>c.id===x.id)).map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+a.at||0)-(+b.at||0)).filter(c=>PLOTS.some(p=>p.id===c.plot)&&!used.has(c.plot)&&used.add(c.plot))
-   .map(c=>({id:c.id,name:String(c.name||'').slice(0,12)||'クラブ',mark:[...String(c.mark||'')][0]||'・',col:okCol(c.col),join:JOINS[c.join]?c.join:'approve',about:String(c.about||'').slice(0,40),plot:c.plot,leader:String(c.leader||''),nick:String(c.nick||'').slice(0,10),code:String(c.code||''),at:+c.at||0})));renderFlags()},()=>{});
+   .map(c=>({id:c.id,name:String(c.name||'').slice(0,12)||'クラブ',mark:[...String(c.mark||'')][0]||'・',col:okCol(c.col),join:JOINS[c.join]?c.join:'approve',about:String(c.about||'').slice(0,40),plot:c.plot,leader:String(c.leader||''),nick:String(c.nick||'').slice(0,10),code:String(c.code||''),at:+c.at||0,weekly:meetToW(c.meet)})));
+  for(const c of clubs){const k=JSON.stringify(c.weekly||null);if(meetSeen.has(c.id)&&meetSeen.get(c.id)!==k)clubZooms.delete(c.id);meetSeen.set(c.id,k)} /* 定例が変わったら、ZoomのURLを聞き直す */
+  remindKey='';renderRemind();renderFlags()},()=>{});
  d.collection('members').limit(3000).onSnapshot(s=>{members=s.docs.map(x=>x.data()||{}).filter(m=>m.club&&m.uid&&ROLES[m.role]).map(m=>({club:String(m.club),uid:String(m.uid),nick:String(m.nick||'').slice(0,10)||'だれか',col:okCol(m.col),role:m.role,at:+m.at||0}));renderFlags()},()=>{})}
 // お試しモード：共有の仕組みがないとき（ファイルを直接開いたとき）は、画面の中だけで動く仮のデータベースを使う
 function memDB(){const cols={},subs=[];const get=c=>cols[c]||(cols[c]=new Map());

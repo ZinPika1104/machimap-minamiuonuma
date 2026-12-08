@@ -66,9 +66,9 @@ export function canAct(actor, act, target, fixed) {
   }
 }
 
-/** みんなに配るクラブの記録（招待コードは外す。代表・副代表にだけ別に渡す） */
+/** みんなに配るクラブの記録（招待コードとZoomのURLは外す。招待コードは代表・副代表、Zoomはメンバーにだけ別に渡す） */
 export function publicClub(v) {
   if (!v || typeof v !== 'object') return v;
-  const { code, ...rest } = v;
+  const { code, zoom, ...rest } = v; // ZoomのURLもメンバーにだけ別に渡す
   return rest;
 }

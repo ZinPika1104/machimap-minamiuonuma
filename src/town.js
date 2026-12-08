@@ -7,6 +7,7 @@ import { allowedEndpoint, sendPush } from './webpush.js';
 import { noticeFor, quotaOk, dokushoNotice, TOWN_MS, TOWN_MAX_DEFAULT, TOWN_MAX_LIMIT } from './notify.js';
 import { levelOf, decideAward } from './points.js';
 import { FIXED, isFixed, capOf, MY_MAX, IN_CLUB, newCode, checkClubInput, joinRole, canAct, publicClub } from './clubs.js';
+import { checkMeet, nextFire, meetNotice } from './meet.js';
 import { checkChatText, chatNotice, CHAT_PER_MIN, CHAT_KEEP, CHAT_PAGE, CHAT_PUSH_GAP, CHAT_HIDE_AT } from './chat.js';
 
 const MAX_CONN = 220;
@@ -45,6 +46,7 @@ export class Town extends DurableObject {
     try { this.sql.exec('ALTER TABLE board_posts ADD COLUMN restored INTEGER NOT NULL DEFAULT 0'); } catch { /* もうある */ } // 運営が戻した印
     this.sql.exec('CREATE TABLE IF NOT EXISTS board_log (uid TEXT NOT NULL, at INTEGER NOT NULL)'); // 書いた記録（消しても残す。1日の上限に使う）
     this.sql.exec('CREATE INDEX IF NOT EXISTS board_reacts_target ON board_reacts (kind, target)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS meet_remind (club TEXT PRIMARY KEY, at INTEGER NOT NULL)'); // クラブの定例：次に通知を出す時刻
     this.boardTimer = null;
     // クラブのチャット：書き込み・報告・どこまで読んだか・最後に通知した時刻・通知を切ったクラブ
     this.sql.exec('CREATE TABLE IF NOT EXISTS chat_msgs (id TEXT PRIMARY KEY, club TEXT NOT NULL, uid TEXT NOT NULL, nick TEXT NOT NULL, col TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, restored INTEGER NOT NULL DEFAULT 0)');
@@ -195,7 +197,7 @@ export class Town extends DurableObject {
           return this.boardDel(ws, att, m, reply, fail);
         case 'board-report':
           return this.boardReport(ws, att, m, reply, fail);
-        case 'club-make': case 'club-join': case 'club-leave': case 'club-act': case 'club-code':
+        case 'club-make': case 'club-join': case 'club-leave': case 'club-act': case 'club-code': case 'club-meet': case 'club-zoom':
           return this.club(ws, att, m, reply, fail);
         case 'chat-open': case 'chat-close': case 'chat-send': case 'chat-del': case 'chat-report': case 'chat-mute':
           return this.chat(ws, att, m, reply, fail);
@@ -296,7 +298,34 @@ export class Town extends DurableObject {
     if (eps.length) this.ctx.storage.setAlarm(Date.now());
     return eps.length;
   }
+  /** 時刻になったクラブの定例の通知を、そのクラブのメンバーの分だけ送信待ちに積み、次の回を決める */
+  fireMeets(now = Date.now()) {
+    const due = this.sql.exec('SELECT club FROM meet_remind WHERE at <= ?', now).toArray();
+    const fired = [];
+    for (const { club } of due) {
+      const c = this.getDoc('clubs', club);
+      if (!c?.meet) { this.sql.exec('DELETE FROM meet_remind WHERE club = ?', club); continue; }
+      if (this.vapid() && !this.pushPaused()) {
+        const n = this.enqueue(meetNotice(c.name, c.meet), `SELECT endpoint FROM push_subs WHERE uid IN (SELECT json_extract(v, '$.uid') FROM docs WHERE col = 'members' AND json_extract(v, '$.club') = ? AND json_extract(v, '$.role') IN ('leader', 'sub', 'member'))`, club);
+        fired.push({ club, n });
+      }
+      const next = nextFire(c.meet, now);
+      if (next) this.sql.exec('UPDATE meet_remind SET at = ? WHERE club = ?', next, club);
+      else this.sql.exec('DELETE FROM meet_remind WHERE club = ?', club);
+    }
+    return fired;
+  }
+  /** タイマーを、いちばん早い仕事（送信待ち・定例の通知）に合わせる */
+  async armAlarm() {
+    const q = this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n;
+    const m = this.sql.exec('SELECT MIN(at) AS t FROM meet_remind').one().t;
+    const want = q ? Date.now() + 1000 : m;
+    if (!want) return;
+    const cur = await this.ctx.storage.getAlarm();
+    if (!cur || want < cur) await this.ctx.storage.setAlarm(want);
+  }
   async alarm() {
+    try { this.fireMeets(); } catch (e) { console.log('定例の通知', String(e)); }
     const jwk = this.vapid();
     const rows = this.sql.exec('SELECT q.n, q.endpoint, q.payload, s.p256dh, s.auth FROM push_queue q LEFT JOIN push_subs s ON s.endpoint = q.endpoint ORDER BY q.n LIMIT ?', PUSH_BATCH).toArray();
     for (const r of rows) {
@@ -308,7 +337,10 @@ export class Town extends DurableObject {
       if (status === 404 || status === 410 || status === -1) this.sql.exec('DELETE FROM push_subs WHERE endpoint = ?', r.endpoint);
       this.sql.exec("INSERT INTO kv (k, v) VALUES ('push_last', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify({ at: Date.now(), status }));
     }
-    if (this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    const q = this.sql.exec('SELECT COUNT(*) AS n FROM push_queue').one().n;
+    const m = this.sql.exec('SELECT MIN(at) AS t FROM meet_remind').one().t;
+    if (q) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    else if (m) await this.ctx.storage.setAlarm(Math.max(m, Date.now() + 1000));
   }
 
   // ---- ポイントとレベル ----
@@ -571,6 +603,26 @@ export class Town extends DurableObject {
       this.broadcastSnap('members');
       return reply({ t: 'ok' });
     }
+    if (m.t === 'club-zoom') {
+      if (!IN_CLUB.includes(mine)) return fail('クラブのメンバーだけが見られます');
+      return reply({ t: 'ok', zoom: info.zoom || '' });
+    }
+    if (m.t === 'club-meet') { // 定例（曜日・時刻・ZoomのURL・通知）を決める・やめる
+      if (mine !== 'leader' && mine !== 'sub') return fail('代表・副代表だけが決められます');
+      if (isFixed(cid)) return fail('このクラブの定例は運営が決めます');
+      const r = checkMeet(m.v);
+      if (r.error) return fail(r.error);
+      const c = this.getDoc('clubs', cid);
+      if (!c) return fail('そのクラブはありません');
+      const { meet: _m, zoom: _z, ...rest } = c;
+      this.put('clubs', cid, r.meet ? { ...rest, meet: r.meet, ...(r.zoom ? { zoom: r.zoom } : {}) } : rest);
+      const next = nextFire(r.meet, Date.now());
+      if (next) this.sql.exec('INSERT INTO meet_remind (club, at) VALUES (?, ?) ON CONFLICT (club) DO UPDATE SET at = excluded.at', cid, next);
+      else this.sql.exec('DELETE FROM meet_remind WHERE club = ?', cid);
+      this.broadcastSnap('clubs');
+      this.armAlarm();
+      return reply({ t: 'ok', next });
+    }
     if (m.t === 'club-code') {
       if (mine !== 'leader' && mine !== 'sub') return fail('代表・副代表だけが見られます');
       return reply({ t: 'ok', code: info.code || '' });
@@ -606,6 +658,7 @@ export class Town extends DurableObject {
   removeClub(cid) {
     const uids = this.rows('members').filter((d) => d.v.club === cid).map((d) => { this.remove('members', d.id); return d.v.uid; });
     this.remove('clubs', cid);
+    this.sql.exec('DELETE FROM meet_remind WHERE club = ?', cid);
     this.sql.exec('DELETE FROM chat_reports WHERE msg IN (SELECT id FROM chat_msgs WHERE club = ?)', cid);
     for (const t of ['chat_msgs', 'chat_reads', 'chat_push', 'chat_mute']) this.sql.exec(`DELETE FROM ${t} WHERE club = ?`, cid);
     for (const u of uids) this.leftClub(u, cid);
@@ -970,6 +1023,7 @@ export class Town extends DurableObject {
         max: this.townMax(),
         today: this.sql.exec('SELECT COUNT(*) AS n FROM push_log WHERE at >= ?', Date.now() - TOWN_MS).one().n,
         last: last ? JSON.parse(last) : null,
+        meets: this.sql.exec('SELECT COUNT(*) AS n, MIN(at) AS next FROM meet_remind').one(), // クラブの定例：通知を待っている数と、いちばん近い時刻
       });
     }
     if (body?.op === 'push-pause') {
