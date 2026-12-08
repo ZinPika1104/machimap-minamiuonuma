@@ -218,9 +218,10 @@ body.tut:has(#panel.open) #tutCard{display:none}
 #a2Card ol{text-align:left;margin:0 0 12px;padding-left:22px;font-size:15px;line-height:1.75}#a2Card small{color:var(--sub);font-size:12.5px}
 #a2Card .ico{display:inline-block;border:2px solid var(--ink);border-radius:6px;padding:0 5px;font-weight:800;background:#fff;line-height:1.35}
 #a2Go{border:2.5px solid var(--ink);border-radius:999px;background:#2ec27e;color:#fff;font-weight:800;padding:0 22px;min-height:48px;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--ink);margin-bottom:10px}
-#a2Copy,#homeBox button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
+#a2Copy,#homeBox button,#updBox button{border:2px solid var(--ink);border-radius:999px;background:#fff;font-weight:800;padding:0 14px;min-height:44px;cursor:pointer}
 #a2No{display:block;margin:10px auto 0;border:0;background:none;color:var(--sub);font-size:14px;text-decoration:underline;cursor:pointer;min-height:40px}
-#homeBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}#homeBox p{margin:0 0 8px;color:var(--sub)}
+#homeBox,#updBox{margin-top:14px;padding-top:12px;border-top:2px dashed #c9cede;font-size:14px}#homeBox p,#updBox p{margin:0 0 8px;color:var(--sub)}
+.upw{border:2px solid var(--ink);border-radius:14px;padding:10px 12px;margin:10px 0;background:#fff}.upw summary{font-weight:800;cursor:pointer}.upw ul{margin:8px 0 0;padding-left:1.2em}.upw li{margin:6px 0}.upw li b{display:block}.upw li span{font-size:13px;color:var(--sub)}.upv{display:inline-block;background:#2d8cff;color:#fff;border-radius:999px;padding:0 8px;margin-right:6px;font-size:12px}
 body.tut #pb .join,body[data-tut=board] #bForm button{animation:tutPulse 1s ease-in-out infinite}
 @keyframes tutPulse{50%{transform:scale(1.06);box-shadow:0 0 0 6px #8b5cf655}}
 #yay{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:40;background:#ffc93c;border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);padding:18px 28px;text-align:center;font-weight:800;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
@@ -412,6 +413,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
   <button type="button" id="replay">到着シーンをもう一度見る</button>
   <section id="lvBox" aria-labelledby="lvT" hidden></section>
   <section id="acct" aria-labelledby="acT" hidden></section>
+  <section id="updBox" aria-labelledby="upT"><h3 id="upT" style="margin:0 0 6px;font-size:16px">📣 アップデート</h3><p>まちマップは毎週少しずつ新しくなります。1週間ごとのまとめが読めます。<b id="upVer" style="display:block;color:var(--ink);margin-top:4px"></b></p><button type="button" id="upGo">これまでのアップデートを見る</button></section>
   <section id="homeBox" aria-labelledby="hoT" hidden></section>
   <section id="pushBox" aria-labelledby="puT" hidden></section>
  </div>
@@ -1460,7 +1462,7 @@ const meetLeft=ms=>{const m=Math.max(0,Math.ceil(ms/6e4));return m>=60?`${Math.f
 const zoomBtn=(w,cid)=>{let z=w.zoom||'';if(!z&&cid&&!isFixed(cid)){if(clubZooms.has(cid))z=clubZooms.get(cid);else{fetchZoom(cid);return `<span class="zbtn off">読み込み中</span>`}}
  return z?`<a class="zbtn" href="${esc(z)}" target="_blank" rel="noopener">${callName(z)}に入る</a>`:`<span class="zbtn off" title="URLがまだ設定されていません">${cid&&!isFixed(cid)?'オンライン':'Zoom'}（URL準備中）</span>`};
 // 自分が入っているクラブのうち、今日が定例の日のもの → 画面上部にお知らせ
-let remindKey='';
+let remindKey=null;
 function renderRemind(){const el=$('#remind');if(!el)return;
  const list=clubs.filter(c=>c.weekly&&['leader','sub','member'].includes(myRole(c.id))).map(c=>({c,m:nextMeet(c.weekly)})).filter(x=>x.m&&x.m.today);
  const html=list.map(({c,m})=>{const w=c.weekly,st=m.live?'<b class="lv">開催中！</b>':`あと${meetLeft(+m.s-nowMs())}`;
@@ -1468,11 +1470,24 @@ function renderRemind(){const el=$('#remind');if(!el)return;
  // 工事が完成する日（牧之通り・イルミ・新幹線の線路）も、同じ形で「今日は○○の完成日！」（2026-12-07 社長）
  let works=[];try{works=ROADWORKS.filter(isToday)}catch{}
  const wHtml=works.map(r=>{const t=startOf(r);return `<div class="rm" style="--cc:#ffc93c"><span class="cbadge" style="background:#ffc93c;color:${INK}">祝</span><span class="rt"><b>今日は${esc(r.name)}の${r.word}日！</b><span>${t.getMonth()+1}月${t.getDate()}日（${WD[t.getDay()]}）・${r.word==='点灯'?'夜になったら明かりがつきます':r.word==='開通'?'新幹線が走りはじめます':'工事が終わりました'}</span></span><button type="button" class="zbtn" data-go="${r.area}">見に行く</button></div>`}).join('');
- const all=wHtml+html;
+ const all=updRemindHTML()+wHtml+html;
  if(all!==remindKey){remindKey=all;el.innerHTML=all;el.hidden=!all}}
 /* お知らせを押したら：工事は「見に行く」でその場所へ、クラブ（読書会など）はカードを押すとそのクラブを開く（2026-12-07 社長） */
+/* 週1回のアップデートのまとめ（2026-12-08 社長：使う人が、毎週なにが新しくなったか分かるように）
+   中身は updates.json（新しい週が先頭）。毎週、社長室が下書きを作り、社長のOKをもらってから公開する */
+let UPD=null;const UPD_KEY='machi-upd-seen';
+fetch('updates.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.weeks)){UPD=j.weeks.filter(w=>w&&typeof w.id==='string'&&Array.isArray(w.items));remindKey=null;renderRemind();const v=$('#upVer');if(v&&verOf(UPD[0]))v.textContent=`いまの版：${verOf(UPD[0])}`}}).catch(()=>{});
+const verOf=w=>/^\d{1,3}\.\d{1,3}$/.test(String(w?.ver||''))?'ver '+w.ver:''; /* 週ごとの版（2026-12-08 社長） */
+const updSeen=()=>{try{return localStorage.getItem(UPD_KEY)||''}catch{return ''}};
+function updRemindHTML(){const w=UPD?.[0];if(!w||updSeen()===w.id)return '';
+ return `<div class="rm" data-upd role="button" tabindex="0" aria-label="今週のアップデートを見る" style="--cc:#2d8cff;cursor:pointer"><span class="cbadge" style="background:#2d8cff">新</span><span class="rt"><b>${verOf(w)?esc(verOf(w))+'：':''}${esc(w.title||'今週のアップデート')}</b><span>新しくなったこと ${w.items.length}件</span></span><button type="button" class="zbtn" data-upd>見る</button></div>`}
+function openUpdates(){const L=UPD||[];if(L[0]){try{localStorage.setItem(UPD_KEY,L[0].id)}catch{}remindKey=null;renderRemind()}
+ $('#setup').classList.remove('open');openId='_upd';$('#panel').classList.add('open');$('#pTitle').textContent='📣 アップデート';$('#pSub').textContent=`まちマップで、1週間ごとに新しくなったこと${verOf(L[0])?`｜いまの版：${verOf(L[0])}`:''}`;
+ $('#pb').innerHTML=L.length?L.map((w,i)=>`<details class="upw"${i===0?' open':''}><summary>${verOf(w)?`<span class="upv">${esc(verOf(w))}</span>`:''}${esc(w.title||w.id)}</summary><ul>${w.items.map(it=>`<li><b>${esc(it.t||'')}</b>${it.d?`<span>${esc(it.d)}</span>`:''}</li>`).join('')}</ul></details>`).join(''):'<p class="empty">まだアップデートのまとめはありません。</p>'}
+$('#upGo')?.addEventListener('click',openUpdates);
+$('#remind')?.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-upd]')){e.preventDefault();openUpdates()}});
 function goClub(id){const c=clubOf(id);if(!c)return;const pl=PLOTS.find(p=>p.id===c.plot);if(pl){const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB()}openClub(c)}
-$('#remind')?.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){goArea(b.dataset.go);return}
+$('#remind')?.addEventListener('click',e=>{if(e.target.closest('[data-upd]')){openUpdates();return}const b=e.target.closest('[data-go]');if(b){goArea(b.dataset.go);return}
  if(e.target.closest('a,button'))return;const c=e.target.closest('[data-club]');if(c)goClub(c.dataset.club)});
 $('#remind')?.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-club]')){e.preventDefault();goClub(e.target.dataset.club)}});
 /* だれでも作れるクラブの定例（2026-12-08 社長：個人でクラブを作り、ZoomのURLを貼って、決めたタイミングで通知を送れるように）
@@ -1484,7 +1499,7 @@ function meetToW(m){if(!m||typeof m!=='object'||!HMok(m.start)||!HMok(m.end))ret
  return null}
 const clubZooms=new Map(),meetSeen=new Map(),zoomAsk=new Set(); // ZoomのURL（メンバーにだけ届く）
 function fetchZoom(cid){if(zoomAsk.has(cid)||!window.machiClub?.zoom)return;zoomAsk.add(cid);
- window.machiClub.zoom(cid).then(v=>{clubZooms.set(cid,v);remindKey='';renderRemind();if(openId==='club:'+cid&&clubTab==='info'&&meetEdit!==cid)openClub({id:cid},true)}).catch(()=>{}).finally(()=>zoomAsk.delete(cid))}
+ window.machiClub.zoom(cid).then(v=>{clubZooms.set(cid,v);remindKey=null;renderRemind();if(openId==='club:'+cid&&clubTab==='info'&&meetEdit!==cid)openClub({id:cid},true)}).catch(()=>{}).finally(()=>zoomAsk.delete(cid))}
 const NOTIFY_L={'-1':'通知しない','0':'始まる時刻に通知','10':'10分前に通知','30':'30分前に通知','60':'1時間前に通知'};
 const meetWhen=w=>w.date?(()=>{const [y,m,d]=w.date.split('-').map(Number);return `${m}月${d}日（${WD[w.dow]}）`})():`毎週${WD[w.dow]}曜`;
 let meetEdit=null; // 定例を書き換えているクラブ
@@ -1509,7 +1524,7 @@ function subClubs(d){
  d.collection('clubs').limit(300).onSnapshot(s=>{const used=new Set(FIXED_CLUBS.map(c=>c.plot));clubs=FIXED_CLUBS.concat(s.docs.filter(x=>!FIXED_CLUBS.some(c=>c.id===x.id)).map(x=>({id:x.id,...x.data()})).sort((a,b)=>(+a.at||0)-(+b.at||0)).filter(c=>PLOTS.some(p=>p.id===c.plot)&&!used.has(c.plot)&&used.add(c.plot))
    .map(c=>({id:c.id,name:String(c.name||'').slice(0,12)||'クラブ',mark:[...String(c.mark||'')][0]||'・',col:okCol(c.col),join:JOINS[c.join]?c.join:'approve',about:String(c.about||'').slice(0,40),plot:c.plot,leader:String(c.leader||''),nick:String(c.nick||'').slice(0,10),code:String(c.code||''),at:+c.at||0,weekly:meetToW(c.meet)})));
   for(const c of clubs){const k=JSON.stringify(c.weekly||null);if(meetSeen.has(c.id)&&meetSeen.get(c.id)!==k)clubZooms.delete(c.id);meetSeen.set(c.id,k)} /* 定例が変わったら、ZoomのURLを聞き直す */
-  remindKey='';renderRemind();renderFlags()},()=>{});
+  remindKey=null;renderRemind();renderFlags()},()=>{});
  d.collection('members').limit(3000).onSnapshot(s=>{members=s.docs.map(x=>x.data()||{}).filter(m=>m.club&&m.uid&&ROLES[m.role]).map(m=>({club:String(m.club),uid:String(m.uid),nick:String(m.nick||'').slice(0,10)||'だれか',col:okCol(m.col),role:m.role,at:+m.at||0}));renderFlags()},()=>{})}
 // お試しモード：共有の仕組みがないとき（ファイルを直接開いたとき）は、画面の中だけで動く仮のデータベースを使う
 function memDB(){const cols={},subs=[];const get=c=>cols[c]||(cols[c]=new Map());
