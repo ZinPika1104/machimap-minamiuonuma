@@ -131,6 +131,11 @@ form select,form textarea{border:2px solid var(--ink);border-radius:12px;padding
 .gd em{font-style:normal;font-size:8.5px;color:#b8326b;text-align:center;word-break:break-all}
 .gd.past{background:#f6f6f8;opacity:.55}.gd.past small{color:#9aa0b5}.gd.ng{background:#eceef3}.gd.ng small{color:#7c8296}.gd.yo{background:#ffe1ea}.gd.yo small{color:#c3245b}.gd.kari{background:#fff3c4}.gd.kari small{color:#8a6a00}
 .lg{display:inline-block;width:10px;height:10px;border-radius:3px;border:1.2px solid var(--ink);vertical-align:-1px;margin-left:4px}
+.sgbox{position:relative;width:100%;aspect-ratio:16/9;background:#1f2340;border:2px solid var(--ink);border-radius:12px;overflow:hidden}
+.sgbox iframe,.sgbox video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.sgempty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#fff;text-align:center;padding:10px}
+.sgempty span{font-size:30px;color:#ffc93c}.sgempty small{color:#c9cede}
+.sglist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .lg.ok{background:#6cc46a}.lg.want{background:#8b5cf6}
 button.gd{font:inherit;color:inherit;cursor:pointer;width:100%}button.gd.ok:hover{filter:brightness(.96)}
 .gd.want{background:#8b5cf6;border-color:var(--ink)}.gd.want b,.gd.want small{color:#fff}.gd.want em{color:#fff}
@@ -455,6 +460,8 @@ const PLACES=[
  {id:'muikasr',open:'2026-12-24',src:'https://www.muikamachi.com/ski/',onote:'',area:'muika',name:'ムイカスノーリゾート',sub:'六日町エリアのスキー場（説明文は準備中）',x:21,y:-6,w:4,d:4,kind:'ski',H:160},
  {id:'hakkai6',open:'2026-12-19',src:'https://www.princehotels.co.jp/ski/hakkaisan/winter/',onote:'',area:'muika',name:'六日町八海山スキー場',sub:'六日町エリアのスキー場（説明文は準備中）',x:17,y:22,w:4,d:4,kind:'ski',H:105,rw:100},
  // ビオトープ：八海山麓スキー場の手前（浦佐エリアの南の端、川の手前）。2027年4月ごろ完成予定（2026-12-07 社長）。moved＝空き地の番号は変えない
+ // サイネージ：五郎丸庵の向かい（縦の道をはさんだ東側）に立つ画面。押すと動画が見られる（2026-12-08 社長）。moved＝空き地の番号は変えない
+ {id:'signage',area:'shio',name:'五郎丸のサイネージ',sub:'五郎丸庵の近くに立つ画面。押すと動画が見られます',moved:true,x:7.7,y:12.5,w:1.2,d:.5,kind:'signage',pad:'#e3e7ef'},
  {id:'biotope',area:'urasa',name:'ビオトープ',sub:'八海山麓の近くにできる、生きものが集まる池。2027年4月ごろ完成予定（説明文は準備中）',done:'2027-04',build_at:+new Date(2026,11,7),prep:'工事中：池の形に土を掘っています。春に水を入れて、草や生きものが戻ってくる場所になります',moved:true,x:29,y:15.9,w:1.9,d:2.3,kind:'biotope',pad:'#dfe9d2'},
  {id:'sanroku',open:'2026-12-25',src:'https://surfsnow.jp/guide/htm/r0964s.htm',onote:'',area:'urasa',name:'八海山麓スキー場',sub:'浦佐エリアのスキー場（説明文は準備中）',x:29,y:22,w:4,d:4,kind:'ski',H:105,rw:100}
 ];
@@ -470,6 +477,11 @@ const withFixed=list=>FIXED_EVENTS.filter(e=>Date.now()<+startOf(e)+DAY).concat(
 const doneAt=p=>{const [y,m]=String(p.done||'').split('-').map(Number);return y?new Date(y,m-1,1):null};
 const isBuilt=p=>!doneAt(p)||Date.now()>=+doneAt(p);
 const doneLabel=p=>{const [y,m]=p.done.split('-').map(Number);return `${y}年${m}月`};
+// サイネージで見られる動画（2026-12-08 社長）。yt＝YouTube の動画の番号（URL の v= のあと）、または src＝動画ファイルのURL（mp4）
+// 例：{title:'五郎丸の冬',yt:'xxxxxxxxxxx'}　上にあるものほど先に出る。空のときは「準備中」と出る
+const SIGNAGE_VIDEOS=[
+ {title:'五郎丸PV「A New Beginning in Goromaru」',src:'media/goromaru-pv.mp4',poster:'media/goromaru-pv.jpg',note:'始まりの場所、五郎丸（約2分）'} // 元：社長の 五郎丸PV.mp4 を、スマホ向けに小さくしたもの（2026-12-08）
+];
 // 五郎丸庵の月ごとの利用状況（元データ：outputs/echigo-ichie/社長室_2026-12-03_五郎丸庵_12月宿泊カレンダー_ひな形.md）
 // ng＝使えない日、yo＝予約あり、kari＝仮押さえ、ev＝その日の出来事。書いていない日は「空き」
 const GORO_CAL={
@@ -562,6 +574,16 @@ const DRAW={
  enraise:p=>{const {x,y,w,d}=p;let s=gable(x+.3,y+.3,w-.6,d-.6,24,24,{l:'#ffffff',r:'#e8eef8',roof:'#3f9b2a',rd:'#2c7a1c'})+win(x+.55,y+d-.3,.35,6,9,'#ffd27a')+winR(x+w-.3,y+.65,.35,6,9,'#bfe4ff');
   const [a,b]=P(x+w/2,y+d/2,58);s+=`<circle cx="${a}" cy="${b}" r="7" fill="#ff8a1d" stroke="${INK}" stroke-width="1.4"/>`+[[-10,-12],[0,-16],[10,-12],[14,-3]].map(([dx,dy])=>`<line x1="${a+dx*.7}" y1="${b+dy*.7}" x2="${a+dx}" y2="${b+dy}" stroke="#ff8a1d" stroke-width="2.4" stroke-linecap="round"/>`).join('');
   const [c,e]=P(x+w-.05,y+d/2+.1,14);s+=`<rect x="${c-2}" y="${e-12}" width="40" height="16" rx="4" fill="#fff" stroke="${INK}" stroke-width="1.4"/><text x="${c+18}" y="${e+.5}" font-size="10" text-anchor="middle" fill="#3f9b2a">EN.<tspan fill="#4a86d8">raise</tspan></text>`;return s},
+ // サイネージ：2本の脚に、光る画面（手前向き）。画面には再生マークと色の帯がゆっくり流れる
+ signage:p=>{const {x,y,w,d}=p,y0=y+d*.55,L=P(x+.05,y0),R=P(x+w-.05,y0),H=46,h0=14,an=CALM?'':'<animate attributeName="opacity" values=".55;1;.55" dur="3s" repeatCount="indefinite"/>';
+  let s=poly([P(x,y),P(x+w,y),P(x+w,y+d),P(x,y+d)],'#c9ced9',1);
+  for(const q of [P(x+.2,y0),P(x+w-.2,y0)])s+=`<rect x="${(q[0]-2).toFixed(1)}" y="${(q[1]-h0-2).toFixed(1)}" width="4" height="${h0+2}" fill="#5a6070" stroke="${INK}" stroke-width="1"/>`;
+  const f=(a,z)=>[a[0],a[1]-z],c=[f(L,h0),f(R,h0),f(R,h0+H),f(L,h0+H)],ci=[f(P(x+.13,y0),h0+5),f(P(x+w-.13,y0),h0+5),f(P(x+w-.13,y0),h0+H-5),f(P(x+.13,y0),h0+H-5)];
+  s+=poly(c,'#2a3048',1.8)+`<polygon points="${pts(ci)}" fill="#3fa7ff">${an}</polygon>`;
+  const cx=(ci[0][0]+ci[2][0])/2,cy=(ci[0][1]+ci[2][1])/2;
+  s+=`<polygon points="${pts([[ci[0][0],ci[0][1]],[ci[1][0],ci[1][1]],[ci[1][0],ci[1][1]-8],[ci[0][0],ci[0][1]-8]])}" fill="#ffc93c" opacity=".9"/>`;
+  s+=`<circle cx="${cx.toFixed(1)}" cy="${(cy-3).toFixed(1)}" r="9" fill="#fff" opacity=".92"/><path d="M${(cx-3).toFixed(1)},${(cy-8).toFixed(1)} l8,5 l-8,5z" fill="#e11d48"/>`;
+  return s},
  // ビオトープ：完成したら池（水・岸の石・ヨシ・スイレンの葉・木の観察デッキ）、工事中は掘った土の池の形・くい・ロープ・作業員
  biotope:p=>{const {x,y,w,d}=p,cx=x+w/2,cy=y+d/2-.05,rx=w/2-.25,ry=d/2-.3,ring=(k,z=0)=>Array.from({length:22},(_,i)=>{const t=i/22*Math.PI*2;return P(cx+Math.cos(t)*rx*k,cy+Math.sin(t)*ry*k,z)});
   let s='';
@@ -869,8 +891,10 @@ function openPlace(p,keep){if(!p)return;if(p.kind==='board'){openBoard(keep);ret
  const il=p.id==='shop'?(()=>{const lit=Date.now()>=+startOf(ILLUM);return `<div class="build"><h3 style="margin-top:0">イルミネーション（${md(ILLUM)} 点灯）</h3><div class="m">${lit?'完成・点灯中':'工事中：電球を少しずつ取り付けています'}</div><div class="bar"><i id="iBar" style="width:${(lit?100:prog(ILLUM)*100).toFixed(1)}%"></i></div><div class="cd" id="iCount">${lit?(isToday(ILLUM)?'今日点灯！':'点灯中'):'点灯まで あと '+left(ILLUM)}</div></div>`})():'';
  const sk=isSki(p)?(()=>{const st=skiState(p);return `<div class="build"><h3 style="margin-top:0">今シーズンのオープン（${skiMD(p)} 予定）</h3><div class="m">${st==='pre'?'オープン準備中：圧雪車がゲレンデをならしています':'オープンしました'}</div><div class="bar"><i id="sBar" style="width:${(st==='pre'?skiProg(p)*100:100).toFixed(1)}%"></i></div><div class="cd" id="sCount">${st==='pre'?'オープンまで あと '+fmtLeft(skiAt(p)-Date.now()):st==='today'?'今日オープン！':'営業中'}</div><p class="m" style="margin:6px 0 0">カウントは当日8:30まで。積雪で変わることがあります。${p.onote?esc(p.onote)+'。':''}<a href="${esc(p.src)}" target="_blank" rel="noopener">出典</a></p></div>`})():'';
  const gc=p.id==='goro'&&gMonth?calHTML():'';
+ if(p.kind==='signage'&&keep&&$('#pb .sgv'))return; /* 動画を見ている途中で作り直さない（止まってしまうため） */
+ const sg=p.kind==='signage'?signageHTML():'';
  const bd=p.done?`<div class="build"><h3 style="margin-top:0">${doneLabel(p)} ${p.doneWord||'完成'}予定</h3><div class="m">${isBuilt(p)?(p.doneWord?'オープンしました':'完成しました'):(p.prep||'工事中：柱と梁が立ち、少しずつ形になっています')}</div><div class="row" style="margin-top:6px">${tanoBtn('place:'+p.id)}</div></div>`:'';
- $('#pb').innerHTML=il+sk+gc+bd+`<p class="m" style="margin:0">いまここに ${here}人</p><h3>いま動いていること</h3>${ev.length?ev.map(evHTML).join(''):'<p class="empty">まだ旗が立っていません。</p>'}
+ $('#pb').innerHTML=il+sk+gc+sg+bd+`<p class="m" style="margin:0">いまここに ${here}人</p><h3>いま動いていること</h3>${ev.length?ev.map(evHTML).join(''):'<p class="empty">まだ旗が立っていません。</p>'}
  <h3>ここで何かやる</h3>${!live||!canWrite?'<p class="empty">共有モード（招待された人が開いたとき）で旗を立てられます。</p>':myLeadClubs().length?`<form id="fNew">${clubSelect('fC')}<input id="fT" maxlength="24" required placeholder="例：みんなで雪かき" aria-label="やること"><input id="fW" maxlength="20" placeholder="いつ（例：土曜 10時〜）" aria-label="いつ"><button>旗を立てる</button></form>`:noLeadMsg()}`;
  if(keep){const t=$('#fT'),w=$('#fW');if(t){t.value=draft.t;w.value=draft.w}}}
 /* ---------- 浦佐の広場の掲示板（2026-12-06 社長）：目安箱（第2弾）と工事中の「楽しみ」 ---------- */
@@ -917,6 +941,17 @@ $('#pb').addEventListener('click',async e=>{{const lk=TUT_LOCK[document.body.dat
  const k=tb.dataset.tano,on=!tanoOf(k).me;tb.disabled=true;
  try{await window.machiBoard.react('tanoshimi',k,on)}catch(err){boardErr(err,'押せませんでした')}finally{tb.disabled=false}});
 window.machiBoard?.sub(m=>{boardData=m;if(openId==='hiroba'&&boardTab==='meyasu'&&$('#bList'))$('#bList').innerHTML=postsHTML();else if(openId==='hiroba')openBoard(true);else for(const b of document.querySelectorAll('#pb [data-tano]'))b.outerHTML=tanoBtn(b.dataset.tano)});
+/* サイネージの画面：上に動画、下に動画の一覧（押すと切りかわる） */
+let sgIdx=0;
+function signageHTML(){const V=SIGNAGE_VIDEOS;if(!V.length)return '<div class="build sgv"><div class="sgbox sgempty"><span>▶</span><b>動画は準備中です</b><small>流す動画が決まったら、ここで見られるようになります</small></div></div>';
+ const v=V[Math.min(sgIdx,V.length-1)];
+ const player=v.yt?`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.yt)}?playsinline=1&rel=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`
+  :`<video src="${esc(v.src)}"${v.poster?` poster="${esc(v.poster)}"`:''} controls playsinline preload="none"></video>`;
+ return `<div class="build sgv"><div class="sgbox">${player}</div><h3 style="margin:8px 0 4px">${esc(v.title)}</h3>${v.note?`<p class="m" style="margin:0">${esc(v.note)}</p>`:''}
+  ${V.length>1?`<div class="sglist">${V.map((x,i)=>`<button class="sbtn${i===sgIdx?' on':''}" data-sg="${i}" aria-pressed="${i===sgIdx}">${esc(x.title)}</button>`).join('')}</div>`:''}</div>`}
+/* 動画が画面に出ている間だけBGMを止める（ほかの画面に切りかえたり閉じたりしたら戻す） */
+{let was=false;setInterval(()=>{const on=$('#panel').classList.contains('open')&&!!$('#pb .sgv :is(iframe,video)');if(on!==was){was=on;window.machiSound?.mute(on)}},700)}
+$('#pb').addEventListener('click',e=>{const b=e.target.closest('[data-sg]');if(!b)return;sgIdx=+b.dataset.sg;const box=$('#pb .sgv');if(box){box.outerHTML=signageHTML()}});
 function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calKeys.indexOf(gMonth),L={ok:'空き',ng:'×',yo:'予約',kari:'仮',past:'—'};
  let cells='';for(let k=0;k<first;k++)cells+='<i></i>';
  for(let dd=1;dd<=n;dd++){const st=calDay(gMonth,dd),ev=c.ev?.[dd],key=`${gMonth}-${String(dd).padStart(2,'0')}`,me=(goroWant[uid]||[]).includes(key),others=Object.entries(goroWant).filter(([u,a])=>u!==uid&&a.includes(key)).length;
@@ -932,7 +967,8 @@ function calHTML(){const {y,m,n,first}=calInfo(gMonth),c=GORO_CAL[gMonth],i=calK
 $('#pb').addEventListener('click',e=>{const b=e.target.closest('[data-gm]');if(!b)return;const i=calKeys.indexOf(gMonth)+ +b.dataset.gm;if(i<0||i>=calKeys.length)return;gMonth=calKeys[i];openPlace(PLACES.find(q=>q.id==='goro'),true)});
 function openAll(){openId='_all';$('#panel').classList.add('open');$('#pTitle').textContent='いま動いていること';$('#pSub').textContent=`${events.length}件の旗が立っています`;
  $('#pb').innerHTML=AREAS.map(a=>`<h3>${a.name}エリア</h3>`+PLACES.filter(p=>p.area===a.id).map(p=>{const n=events.filter(e=>e.place===p.id);return `<button class="place-row" data-go="${p.id}"><b>${esc(p.name)}</b><span>${n.length?esc(n[0].title)+(n.length>1?` ほか${n.length-1}件`:''):'—'}</span></button>`}).join('')+PLOTS.filter(pl=>pl.area===a.id&&plotEv(pl)).map(plotRow).join('')+`<p class="m">空き地 ${PLOTS.filter(pl=>pl.area===a.id&&!plotEv(pl)&&!clubAt(pl)).length}か所</p>`).join('')}
-function closePanel(){openId=null;chatOff();$('#panel').classList.remove('open')}
+function closePanel(){openId=null;chatOff();$('#panel').classList.remove('open');stopSignage()}
+function stopSignage(){const v=$('#pb .sgv');if(v)v.remove()}
 $('#close').onclick=closePanel;
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classList.contains('open')&&!$('#setup').classList.contains('open'))closePanel()});
 $('#pb').addEventListener('click',async e=>{const gp=e.target.closest('[data-goplot]');if(gp){const pl=PLOTS.find(q=>q.id===gp.dataset.goplot);openPlot(pl);walk(pl.x+pl.w/2+.2,pl.y+pl.d+.55);const [a,b]=P(pl.x+pl.w/2,pl.y+pl.d/2);vb.x=a-vb.w/2;vb.y=b-vb.h/2;setVB();return}
@@ -1539,7 +1575,7 @@ function renderRoads(){const st=ROADWORKS.map(r=>{const d=rwDone(r);return {r,d,
 
 /* ---------- 文字ラベル：重ならないように並べる ---------- */
 const tw=(t,fs)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)<256?fs*.62:fs),0);
-const FLAGH={biotope:26,street:70,juku:58,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,board:56,plaza:56,field:30,camp:32};
+const FLAGH={signage:62,biotope:26,street:70,juku:58,hoteiya:58,kanetsugu:66,enraise:72,kominka:66,house:52,house2:56,shops:34,station:48,board:56,plaza:56,field:30,camp:32};
 // 建物の名前の札は出さない。スキー場の名前だけ残す（2026-12-07 社長：ごちゃごちゃして見にくいので、一旦なくす）
 const SHOW_NAMES=false;
 const PLABELS=PLACES.filter(p=>SHOW_NAMES&&p.kind==='street').map(p=>{const gx=p.x+.15,A=P(gx,MAINY+.05),B=P(gx,MAINY+.95),a=(A[0]+B[0])/2,b=(A[1]+B[1])/2-56,w=tw(p.name,13)+26;// 商店街：入口の門の上の看板
@@ -1734,7 +1770,8 @@ $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
   while(t0+S.ev[i][0]*S.beat<now+.5){const[e,m,v,len]=S.ev[i];tone(m,t0+e*S.beat,v,len);if(++i>=S.ev.length){i=0;t0+=S.loop*S.beat;nextSong()}}}
  function unlock(){// iPhone は、指を離したとき（touchend・click）の中で鳴らしはじめないと音が出ない。無音を一瞬鳴らして鍵をあける
   try{const b=ac.createBuffer(1,1,22050),n=ac.createBufferSource();n.buffer=b;n.connect(ac.destination);n.start(0)}catch{}
-  if(ac.state!=='running'&&!document.hidden)ac.resume?.()}
+  if(ac.state!=='running'&&!document.hidden&&!muted)ac.resume?.()}
+ let muted=false; // サイネージの動画を見ている間は、BGMとまわりの音を止める（2026-12-08 社長）
  function start(){if(ac){unlock();return}
   try{ac=new AC()}catch{return}
   // 大きさ：もとを小さめにして、スマホの音量ボタンで細かく合わせられるようにする（2026-12-07 社長：大きいので段階を分けたい）
@@ -1773,7 +1810,8 @@ $('#replay').onclick=()=>{$('#setup').classList.remove('open');startIntro()};
      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+.18);o.connect(g).connect(lp);o.start(t);o.stop(t+.2)}
     t+=.42+Math.random()*.08}},14,30)}
  for(const e of['touchend','click','keydown'])addEventListener(e,start,{capture:true,passive:true});// 鳴るまで、さわるたびに鍵をあけ直す
- document.addEventListener('visibilitychange',()=>{if(!ac)return;document.hidden?ac.suspend():ac.resume()});
+ document.addEventListener('visibilitychange',()=>{if(!ac)return;document.hidden||muted?ac.suspend():ac.resume()});
+ window.machiSound={mute(on){muted=!!on;if(!ac)return;muted?ac.suspend():!document.hidden&&ac.resume()}};
 })();
 
 const boot=()=>{if(!store.get('machi-intro'))startIntro();else if(!prof||needId())setupOpen()};
