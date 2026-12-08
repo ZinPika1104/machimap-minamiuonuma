@@ -58,7 +58,7 @@ export class Town extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS chat_mute (uid TEXT NOT NULL, club TEXT NOT NULL, PRIMARY KEY (uid, club))');
     // 街の育ちぐあい：まだ覚えていなければ、今の段階を黙って覚える（今ある合計で公開しても知らせを出さない）
     this.growReached();
-    this.growSent = this.townTotal(); // 最後に全員へ配った合計（変わったら sendPeers で配り直す）
+    this.growSent = null; // 最後に全員へ配った合計（最初の sendPeers で決まり、変わったら配り直す）
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -370,7 +370,7 @@ export class Town extends DurableObject {
     if (msg.lv > was) msg.up = true;
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, msg);
     if (msg.up) { try { this.announceLvup(uid, msg.lv, now); } catch { /* 知らせられなくても点は記録済み */ } }
-    try { this.checkGrow(now); } catch { /* 知らせられなくても点は記録済み */ }
+    try { this.checkGrow(now); } catch (e) { console.log('街の育ちの知らせ', String(e)); /* 知らせられなくても点は記録済み */ }
     this.schedulePeers();
   }
 
@@ -390,8 +390,8 @@ export class Town extends DurableObject {
     return n;
   }
   /** 全員に配る街の段階。at は今の段階の下の区切り、upAt は最後に段階が上がった時刻（お知らせを24時間出すのに使う） */
-  growMsg(up = false) {
-    const total = this.townTotal();
+  growMsg(up = false, known = null) {
+    const total = known ?? this.townTotal();
     const st = this.growStages();
     const s = stageOf(total, this.growReached(), st);
     const upAt = Number(this.sql.exec("SELECT v FROM kv WHERE k = 'grow_up_at'").toArray()[0]?.v) || null;
@@ -883,10 +883,11 @@ export class Town extends DurableObject {
       this.safeSend(ws, { t: 'peers', you: a?.peer, peers: peersFor(a?.peer, list) });
     }
     // 街の合計が変わっていたら、段階を全員に配り直す（間引きにそのまま乗る）
-    const total = this.townTotal();
+    let total = 0;
+    for (const n of totals.values()) total += n;
     if (total !== this.growSent) {
       this.growSent = total;
-      const msg = JSON.stringify(this.growMsg());
+      const msg = JSON.stringify(this.growMsg(false, total));
       for (const ws of socks) this.safeSend(ws, msg);
     }
   }
