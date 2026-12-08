@@ -378,7 +378,7 @@ svg text{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800}
   <pattern id="furrow" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-30) rotate(26)"><rect width="8" height="8" fill="#c08d58"/><rect width="8" height="3" fill="#a8743f"/></pattern>
  <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset=".45" stop-color="#ffc24d" stop-opacity=".35"/><stop offset="1" stop-color="#ffc24d" stop-opacity="0"/></radialGradient>
  </defs>
- <g id="world"><g id="ground"></g><g id="roadLo" pointer-events="none"></g><g id="builds"></g><g id="sites"></g><g id="night" pointer-events="none"></g><g id="illum"></g><g id="roadHi" pointer-events="none"></g><g id="front"></g><g id="frontGlow" pointer-events="none" style="mix-blend-mode:screen"></g><g id="flags"></g><g id="people"></g></g>
+ <g id="world"><g id="ground"></g><g id="roadLo" pointer-events="none"></g><g id="grow" pointer-events="none" aria-hidden="true"></g><g id="builds"></g><g id="sites"></g><g id="night" pointer-events="none"></g><g id="illum"></g><g id="roadHi" pointer-events="none"></g><g id="front"></g><g id="frontGlow" pointer-events="none" style="mix-blend-mode:screen"></g><g id="flags"></g><g id="people"></g></g>
  <g id="snow" class="snow"></g>
 </svg>
 
@@ -753,9 +753,10 @@ for(const p of PLACES){
   items.push({dep:p.x+MAINY+1.2,svg:g(streetGate(p))});continue}
  if(FRONT.has(p.id)){fronts.push({dep:p.x+p.w+p.y+p.d,svg:`<g class="place" data-id="${p.id}" style="cursor:pointer">${DRAW[p.kind](p)}</g>`});continue}
  items.push({dep:isSki(p)?mDep(p.x+p.w/2,p.y+p.d/2):p.x+p.w+p.y+p.d,svg:`<g class="place" data-id="${p.id}" style="cursor:pointer">${DRAW[p.kind](p)}</g>`})}
+const TREE_TILES=new Set();// もとから生えている木のマス（街の飾りを重ねないため）
 const frontLot=(x,y)=>(y>=MAINY+1&&y<=MAINY+3&&x>=12&&x<26)||PLACES.some(p=>FRONT.has(p.id)&&x>=Math.floor(p.x)-1&&x<p.x+p.w+1&&y>=MAINY+1&&y<p.y+p.d+1.5);
 for(let x=0;x<NX;x++)for(let y=0;y<NY;y++){if(frontLot(x,y)||isRoad(x,y)||isRiver(x,y)||isField(x,y)||inLot(x,y)||isRoad(x+1,y)||isRoad(x,y+1)||isRoad(x-1,y)||isRoad(x,y-1))continue;
- const edge=x===0||y===0||x===NX-1||y===NY-2;if(rnd()<(edge?.75:.2))items.push({dep:x+y+1,svg:tree(x+.5,y+.5,.8+rnd()*.35)});}
+ const edge=x===0||y===0||x===NX-1||y===NY-2;if(rnd()<(edge?.75:.2)){TREE_TILES.add(x+','+y);items.push({dep:x+y+1,svg:tree(x+.5,y+.5,.8+rnd()*.35)})}}
 for(const a of AREAS){const [sx,sy]=P((a.x0+a.x1)/2,-.9);const w=a.name.length*24+44;
  items.push({dep:-1,svg:`<g class="area" data-area="${a.id}" style="cursor:pointer"><line x1="${sx}" y1="${sy}" x2="${sx}" y2="${sy-26}" stroke="${INK}" stroke-width="3"/><rect x="${sx-w/2}" y="${sy-66}" width="${w}" height="44" rx="14" fill="#ffc93c" stroke="${INK}" stroke-width="2.5"/><text x="${sx}" y="${sy-36}" font-size="22" text-anchor="middle" fill="${INK}">${a.name}</text></g>`})}
 // 方角の看板（塩沢→浦佐が南→北。北＝右下、東＝左下（八海山の方）、南＝左上、西＝右上）
@@ -765,6 +766,80 @@ items.sort((a,b)=>a.dep-b.dep);
 fronts.push(...items.filter(i=>i.front));
 $('#builds').innerHTML=items.filter(i=>!i.front).map(i=>i.svg).join('');
 fronts.sort((a,b)=>a.dep-b.dep);$('#front').innerHTML=fronts.map(i=>i.svg).join('');
+/* ---------- 街の育ちぐあいの飾り（#grow。押す操作のじゃまをしないよう pointer-events="none"） ---------- */
+// 段階2：道ぞいの街灯（夜にともる）／3：木と花壇、橋の欄干／4：浦佐の広場のベンチと屋台／5：浦佐駅の前ののぼりと「まちマップ南魚沼」の看板
+// 下の段階の飾りは残る（積み重なる）。#grow は建物（#builds）より下の層なので、建物・旗・工事・空き地の札の上には出ない
+// 置き場所は読み込み時に1回だけ決める（段階が上がっても、下の段階の飾りの場所は動かない）
+const tileHit=(x,y,p)=>x<p.x+p.w&&x+1>p.x&&y<p.y+p.d&&y+1>p.y;
+// そのマスに、絵の描かれる建物・空き地・もとからある木があるか（商店街は道とお店の層なので数えない）
+const tileBusy=(x,y)=>TREE_TILES.has(x+','+y)||PLACES.some(p=>!isSki(p)&&p.kind!=='street'&&tileHit(x,y,p))||PLOTS.some(p=>tileHit(x,y,p));
+let FREE=null;
+// 飾りを置けるマス：空き地・建物・道・川（橋も）・もとからある木・商店街の手前の層のマスを除く。決まった種で混ぜるので、開くたびに同じ並び
+function freeTiles(){if(FREE)return FREE;const out=[];
+ for(let y=0;y<NY-1;y++)for(let x=0;x<NX;x++)if(!isRoad(x,y)&&!isRiver(x,y)&&!frontLot(x,y)&&!tileBusy(x,y)&&!PLACES.some(p=>!isSki(p)&&tileHit(x,y,p)))out.push({x,y});
+ const sv=seed;seed=811;for(let i=out.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[out[i],out[j]]=[out[j],out[i]]}seed=sv;
+ return FREE=out}
+// 背の高さ h・半分の幅 w の飾りを (x,y) のマスに置いたとき、奥の建物・空き地・木の絵の下にもぐって見えないか（画面の上での重なりでみる）
+function clearBehind(x,y,h,w){const [sx,sy]=P(x+.5,y+.5);
+ for(let by=y-4;by<=y+4;by++)for(let bx=x-4;bx<=x+4;bx++){if(bx+by>x+y||(bx===x&&by===y)||!tileBusy(bx,by))continue;
+  const [tx,ty]=P(bx+.5,by+.5),d=Math.max(0,Math.abs(sx-tx)-w);if(d<TW/2&&sy-h<ty+TH/2-d*TH/TW)return false}
+ return true}
+const nextToRoad=(x,y)=>[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>isRoad(x+a,y+b));
+const f1=v=>v.toFixed(1);
+// 絵（どれも少ない要素で。#grow の中は段階5でも200個まで）
+const gLamp=(x,y)=>{const [a,b]=P(x,y);return `<line x1="${f1(a)}" y1="${f1(b)}" x2="${f1(a)}" y2="${f1(b-28)}" stroke="${INK}" stroke-width="2.2"/><circle cx="${f1(a)}" cy="${f1(b-31)}" r="4" fill="#ffe58a" stroke="${INK}" stroke-width="1.4"/>`};
+const gTree=(x,y,s)=>{const [a,b]=P(x,y),q=(u,v)=>f1(a+u*s)+','+f1(b+v*s);
+ return `<rect x="${f1(a-2*s)}" y="${f1(b-8*s)}" width="${f1(4*s)}" height="${f1(8*s)}" fill="#8a5a3a" stroke="${INK}" stroke-width="1.2"/><polygon points="${[[0,-40],[12,-14],[9.3,-14],[14,-6],[-14,-6],[-9.3,-14],[-12,-14]].map(([u,v])=>q(u,v)).join(' ')}" fill="#3f9b6a" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/><polygon points="${q(0,-40)} ${q(5,-29)} ${q(-5,-29)}" fill="#fff"/>`};
+const dots=(cs,r,f)=>`<path d="${cs.map(([a,b])=>`M${f1(a-r)},${f1(b)}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0`).join('')}" fill="${f}" stroke="${INK}" stroke-width=".7"/>`;
+const gBed=(x,y)=>{let s=box(x+.22,y+.22,.56,.56,5,'#c98a4b','#a8743f','#7a5a3a');
+ const fl=[[.35,.4],[.62,.35],[.45,.65],[.68,.66]].map(([u,v])=>P(x+u,y+v,8));
+ return s+dots(fl.filter((_,i)=>i%2===0),2.6,'#ff6fa3')+dots(fl.filter((_,i)=>i%2),2.6,'#ffc93c')};
+// 橋の欄干：朱色の手すりと3本の柱。x は欄干の線の位置
+const gRail=(x,y0,y1)=>{const z=8,ps=[y0,(y0+y1)/2,y1].map(y=>[P(x,y),P(x,y,z+2)]);
+ return poly([P(x,y0,z),P(x,y1,z),P(x,y1,z-3),P(x,y0,z-3)],'#e2553a',1.2)+`<path d="${ps.map(([A,B])=>`M${f1(A[0])},${f1(A[1])}V${f1(B[1])}`).join('')}" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`};
+const gBench=(x,y)=>box(x-.25,y-.08,.5,.16,5,'#c98a4b','#a8743f','#dcae78')+poly([P(x-.25,y-.08,5),P(x+.25,y-.08,5),P(x+.25,y-.08,11),P(x-.25,y-.08,11)],'#b98552',1.2);
+const gStall=(x,y)=>{const X=x-.35,Y=y-.25,W=.7,D=.5,cs=[[X,Y],[X+W,Y],[X+W,Y+D],[X,Y+D]];
+ return `<path d="${cs.map(([u,v])=>{const A=P(u,v),B=P(u,v,30);return `M${f1(A[0])},${f1(A[1])}V${f1(B[1])}`}).join('')}" stroke="${INK}" stroke-width="1.8"/>`+
+  box(X,Y+.1,W,D-.1,10,'#fff4df','#f0dfbd','#d9a46e')+
+  poly([P(X-.08,Y-.05,31),P(X+W+.08,Y-.05,31),P(X+W+.08,Y+D+.12,25),P(X-.08,Y+D+.12,25)],'#ff4f8b',1.4)+
+  `<path d="${[.25,.55,.85].map(k=>{const A=P(X-.08+(W+.16)*k,Y-.05,31),B=P(X-.08+(W+.16)*(k+.15),Y-.05,31),C=P(X-.08+(W+.16)*(k+.15),Y+D+.12,25),E=P(X-.08+(W+.16)*k,Y+D+.12,25);return `M${f1(A[0])},${f1(A[1])}L${f1(B[0])},${f1(B[1])}L${f1(C[0])},${f1(C[1])}L${f1(E[0])},${f1(E[1])}Z`}).join('')}" fill="#fff"/>`+
+  (([a,b])=>`<circle cx="${f1(a)}" cy="${f1(b)}" r="4" fill="#ffc93c" stroke="${INK}" stroke-width="1.2"/>`)(P(X+W,Y+D+.12,20))};
+// のぼり：竿と縦長の旗（動きを減らす設定でなければ、ゆっくりはためく）
+const gNobori=(x,y,c)=>{const [a,b]=P(x,y),an=CALM?'':`<animateTransform attributeName="transform" type="skewY" values="0;-4;0" dur="${(2.4+((x*7+y*3)%10)/10).toFixed(1)}s" repeatCount="indefinite"/>`;
+ return `<path d="M${f1(a)},${f1(b)}V${f1(b-48)}h10" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><rect x="${f1(a+1)}" y="${f1(b-46)}" width="9" height="34" fill="${c}" stroke="${INK}" stroke-width="1.2" style="transform-box:fill-box;transform-origin:left">${an}</rect>`};
+// 街の名前の大きな看板（市の紋章・実在のロゴは使わない）
+const gSign=(x,y)=>{const [a,b]=P(x,y),t='まちマップ南魚沼',W=t.length*12+20,H=24,top=b-52;
+ return `<path d="M${f1(a-W/2+16)},${f1(b)}V${f1(top+H)}M${f1(a+W/2-16)},${f1(b)}V${f1(top+H)}" stroke="#7a4b2e" stroke-width="4" stroke-linecap="round"/><rect x="${f1(a-W/2)}" y="${f1(top)}" width="${W}" height="${H}" rx="8" fill="#ffc93c" stroke="${INK}" stroke-width="2.2"/><path d="M${f1(a-W/2+6)},${f1(top+1)}q${f1(W/4-6)},-6 ${f1(W/2-6)},-1q${f1(W/4)},-5 ${f1(W/2-6)},1z" fill="#fff" stroke="${INK}" stroke-width="1"/><text x="${f1(a)}" y="${f1(top+16.5)}" font-size="12" font-weight="800" text-anchor="middle" fill="${INK}">${t}</text>`};
+// 置き場所を決める
+const GROW_LAMPS=[],GROW_ITEMS=[];// 街灯の根もと（夜の明かり用）、{st:段階, dep:奥行き, svg}
+{const used=new Set(),K=(x,y)=>x+','+y,free=new Set(freeTiles().map(t=>K(t.x,t.y))),ok=(x,y)=>free.has(K(x,y))&&!used.has(K(x,y));
+ const add=(st,x,y,svg,dx=.5,dy=.5)=>{used.add(K(x,y));GROW_ITEMS.push({st,dep:x+dx+y+dy,svg})};
+ const near=(cx,cy,r,h,w)=>freeTiles().filter(t=>ok(t.x,t.y)&&Math.hypot(t.x+.5-cx,t.y+.5-cy)<=r&&(h<=14||clearBehind(t.x,t.y,h,w))).sort((a,b)=>Math.hypot(a.x+.5-cx,a.y+.5-cy)-Math.hypot(b.x+.5-cx,b.y+.5-cy));
+ // 大通り（新幹線の線路・雁木・アーチ）のすぐ手前のマス。道の上の絵が上に重なるので、背の高い屋台や看板は置かない
+ const mainBehind=(x,y)=>y===MAINY+1;
+ // 画面の上で、ある点からどれだけ離れているか（駅の「前」＝画面で駅の下の方を選ぶため）
+ const scr=(t,q)=>{const a=P(t.x+.5,t.y+.5);return Math.hypot(a[0]-q[0],a[1]-q[1])};
+ const st=PLACES.find(p=>p.id==='urasa'),hb=PLACES.find(p=>p.id==='hiroba');
+ // 5：浦佐駅の前（駅より手前のマスだけ）。線路をはさんだ向かいに、駅のほうを向いたのぼり3本（背を低めにして、駅の絵の下にもぐらないように）と、駅の手前の角に街の名前の看板
+ if(st){const q=P(st.x+st.w/2,st.y+st.d),c=freeTiles().filter(t=>t.y>=st.y+st.d&&Math.hypot(t.x+.5-(st.x+st.w/2),t.y+.5-(st.y+st.d))<5).sort((a,b)=>scr(a,q)-scr(b,q));
+  const s=c.find(t=>ok(t.x,t.y)&&!mainBehind(t.x,t.y)&&clearBehind(t.x,t.y,54,62));if(s)add(5,s.x,s.y,gSign(s.x+.5,s.y+.5));
+  c.filter(t=>ok(t.x,t.y)&&clearBehind(t.x,t.y,42,10)).slice(0,3).forEach((t,i)=>add(5,t.x,t.y,gNobori(t.x+.45,t.y+.6,['#ff4f8b','#3b82f6','#2fbf71'][i]),.45,.6))}
+ // 4：浦佐の広場のまわりに、屋台1つとベンチ2つ（ベンチは背が低いので、広場のすぐ手前にも置ける）
+ if(hb){const cx=hb.x+hb.w/2,cy=hb.y+hb.d/2,s=near(cx,cy,3.2,34,26).find(t=>!mainBehind(t.x,t.y));if(s)add(4,s.x,s.y,gStall(s.x+.5,s.y+.5));
+  near(cx,cy+.6,3,12,16).filter(t=>!mainBehind(t.x,t.y)).slice(0,2).forEach(t=>add(4,t.x,t.y,gBench(t.x+.55,t.y+.6),.55,.6))}
+ // 2：大通りと縦の道の両はしに、4マスおきの街灯（塩沢の大通り＝牧之通りは、道の両側に雁木と町家が並ぶので置かない）
+ const lamp=(tx,ty,x,y)=>{if(!ok(tx,ty)||!clearBehind(tx,ty,36,6))return;add(2,tx,ty,gLamp(x,y),x-tx,y-ty);GROW_LAMPS.push([x,y])};
+ for(let x=1;x<NX;x+=4)if(!XROADS.includes(x)&&areaOf(x).id!=='shio'){lamp(x,MAINY-1,x+.5,MAINY-.12);lamp(x,MAINY+1,x+.5,MAINY+1.12)}
+ for(const X of XROADS)for(let y=1;y<NY-1;y+=4)if(Math.abs(y-MAINY)>1){lamp(X-1,y,X-.12,y+.5);lamp(X+1,y,X+1.12,y+.5)}
+ // 3：橋の欄干（川と縦の道が交わるマス）
+ for(const X of XROADS)for(const k of [.1,.9])GROW_ITEMS.push({st:3,dep:X+k+NY-.5,svg:gRail(X+k,NY-1+.08,NY-.08)});
+ // 3：木を12本、花壇を6つ（道ぞいは街灯にゆずる。浦佐の駅前と広場のまわりは段階4・5の飾りのためにあけておく）
+ const keep=t=>!nextToRoad(t.x,t.y)&&(!hb||Math.hypot(t.x+.5-(hb.x+hb.w/2),t.y+.5-hb.y)>3.5);
+ let nt=0,nb=0;const sv=seed;seed=331;
+ for(const t of freeTiles()){if(nt>=12&&nb>=6)break;if(!ok(t.x,t.y)||!keep(t))continue;
+  if(nt<12&&clearBehind(t.x,t.y,36,14)){add(3,t.x,t.y,gTree(t.x+.5,t.y+.5,.78+rnd()*.3));nt++}else if(nb<6){add(3,t.x,t.y,gBed(t.x,t.y));nb++}}
+ seed=sv}
+let growShown=0,growHtml=null;// いま出している段階（夜の街灯の明かりで使う）
 
 /* ---------- 視点（ドラッグ・ズーム） ---------- */
 const svg=$('#map');let vb={x:-500,y:-140,w:1000,h:720};
@@ -863,6 +938,8 @@ function dayNight(){const ms=dnNow(),alt=sunAlt(ms),j=new Date(ms+9*36e5),h=j.ge
    for(const p0 of p.kind==='street'?STREET_SHOPS:[p]){const p=p0;
    const [a,b]=P(p.x+p.w*.45,p.y+p.d,14),[c,e]=P(p.x+p.w,p.y+p.d*.5,14),[f,k]=P(p.x+p.w/2,p.y+p.d+.4);
    const gl=`<g${fr?'':' style="mix-blend-mode:screen"'} opacity="${o}"><ellipse cx="${f}" cy="${k}" rx="${40+p.w*10}" ry="${18+p.w*4}" fill="url(#glow)" opacity=".7"/><circle cx="${a}" cy="${b}" r="22" fill="url(#glow)"/><circle cx="${c}" cy="${e}" r="18" fill="url(#glow)"/></g>`;if(fr)fg+=gl;else g+=gl}}}
+ // 街の段階2からの街灯：時計が「夜」のときだけ明かりの丸をつける
+ if(alt<-6&&growShown>=2)g+=`<g style="mix-blend-mode:screen">${GROW_LAMPS.map(([x,y])=>{const [a,b]=P(x,y);return `<circle cx="${f1(a)}" cy="${f1(b-31)}" r="16" fill="url(#glow)"/><ellipse cx="${f1(a)}" cy="${f1(b)}" rx="20" ry="9" fill="url(#glow)" opacity=".6"/>`}).join('')}</g>`;
  $('#night').innerHTML=g;$('#frontGlow').innerHTML=fg;
  // 手前の層（#front）は夜の暗さの上にあるので、同じくらい暗くする
  $('#front').style.filter=dark>0||warm>0?`brightness(${(1-dark*.5).toFixed(3)}) sepia(${(warm*.25).toFixed(3)})`:''}
@@ -1130,8 +1207,10 @@ $('#growPill').onclick=e=>{e.stopPropagation();const t=$('#growTip');if(!t.hidde
  growTipFill();t.hidden=false;const r=$('#growPill').getBoundingClientRect();t.style.top=(r.bottom+8)+'px';
  const w=t.getBoundingClientRect().width;t.style.left=Math.max(10,Math.min(innerWidth-10-w,r.left+r.width/2-w/2))+'px';$('#growPill').setAttribute('aria-expanded','true')};
 document.addEventListener('click',e=>{if(!$('#growTip').hidden&&!e.target.closest('#growTip'))growTipClose()});
-/* 地図の上の、段階に合わせた飾り（Task 5 で中身を作る）。n は段階（1始まり）、0 は「飾りなし」（お試しモード・まだ届いていない） */
-function renderGrowDeco(n){}
+/* 地図の上の、段階に合わせた飾り。n は段階（1始まり）、0 は「飾りなし」（お試しモード・まだ届いていない）。n 以下の段階の飾りをすべて描く
+   置き場所と絵は読み込み時に GROW_ITEMS に用意してある。夜の街灯の明かりは dayNight が描く */
+function renderGrowDeco(n){growShown=n;const h=GROW_ITEMS.filter(i=>i.st<=n).sort((a,b)=>a.dep-b.dep).map(i=>i.svg).join('');
+ if(h!==growHtml){growHtml=h;$('#grow').innerHTML=h}dayKey='';dayNight()}
 /* 段階が上がったとき：真ん中に約2秒お祝い＋紙ふぶき（自分のレベルアップの札と重ならないよう少し下）。動きを減らす設定の人は、上のお知らせの文だけ */
 function growYay(g){if(calm||trial)return;confetti();const el=$('#growYay');el.textContent=`街が「${g.name}」になりました！`;
  setTimeout(()=>el.classList.add('show'),200);clearTimeout(growYay.t);growYay.t=setTimeout(()=>el.classList.remove('show'),2200)}
