@@ -9,6 +9,7 @@ import { levelOf, decideAward } from './points.js';
 import { FIXED, isFixed, capOf, MY_MAX, IN_CLUB, newCode, checkClubInput, joinRole, canAct, publicClub } from './clubs.js';
 import { checkMeet, nextFire, meetNotice } from './meet.js';
 import { checkChatText, chatNotice, CHAT_PER_MIN, CHAT_KEEP, CHAT_PAGE, CHAT_PUSH_GAP, CHAT_HIDE_AT } from './chat.js';
+import { stagesFrom, stageOf, growNotice } from './grow.js';
 
 const MAX_CONN = 220;
 const PEERS_EVERY = 200; // ms
@@ -55,6 +56,9 @@ export class Town extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS chat_reads (uid TEXT NOT NULL, club TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, club))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS chat_push (uid TEXT NOT NULL, club TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, club))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS chat_mute (uid TEXT NOT NULL, club TEXT NOT NULL, PRIMARY KEY (uid, club))');
+    // 街の育ちぐあい：まだ覚えていなければ、今の段階を黙って覚える（今ある合計で公開しても知らせを出さない）
+    this.growReached();
+    this.growSent = this.townTotal(); // 最後に全員へ配った合計（変わったら sendPeers で配り直す）
     // ping には部屋を起こさずに pong と返す（無料枠の節約）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.limits = new WeakMap(); // ws -> {write, pres}（休止で消えても作り直す）
@@ -154,6 +158,7 @@ export class Town extends DurableObject {
             if (att.ok) this.safeSend(ws, this.unreadMsg(att.uid));
           }
           this.safeSend(ws, this.lvupsMsg());
+          this.safeSend(ws, this.growMsg());
           this.schedulePeers();
           return;
         case 'sub':
@@ -365,7 +370,44 @@ export class Town extends DurableObject {
     if (msg.lv > was) msg.up = true;
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, msg);
     if (msg.up) { try { this.announceLvup(uid, msg.lv, now); } catch { /* 知らせられなくても点は記録済み */ } }
+    try { this.checkGrow(now); } catch { /* 知らせられなくても点は記録済み */ }
     this.schedulePeers();
+  }
+
+  // ---- 街の育ちぐあい（みんなの合計ポイントで段階が上がる。下がらない） ----
+  growStages() {
+    return stagesFrom(this.env);
+  }
+  townTotal() {
+    return this.sql.exec('SELECT COALESCE(SUM(pts), 0) AS n FROM points').one().n;
+  }
+  /** 届いたことのある段階。まだ覚えていなければ、今の段階を黙って覚える（up も通知も出さない） */
+  growReached() {
+    const v = Number(this.sql.exec("SELECT v FROM kv WHERE k = 'grow_stage'").toArray()[0]?.v);
+    if (Number.isFinite(v) && v >= 1) return v;
+    const n = stageOf(this.townTotal(), 1, this.growStages()).n;
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('grow_stage', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", String(n));
+    return n;
+  }
+  /** 全員に配る街の段階。upAt は最後に段階が上がった時刻（お知らせを24時間出すのに使う） */
+  growMsg(up = false) {
+    const total = this.townTotal();
+    const s = stageOf(total, this.growReached(), this.growStages());
+    const upAt = Number(this.sql.exec("SELECT v FROM kv WHERE k = 'grow_up_at'").toArray()[0]?.v) || null;
+    return { t: 'grow', n: s.n, name: s.name, total, next: s.next, upAt, ...(up ? { up: true } : {}) };
+  }
+  /** 点が入ったあとに呼ぶ。段階が上がったら覚えて、全員に知らせ、通知も出す（街の通知の回数には数えない） */
+  checkGrow(now = Date.now()) {
+    const reached = this.growReached();
+    const total = this.townTotal();
+    const s = stageOf(total, reached, this.growStages());
+    if (s.n <= reached) return;
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('grow_stage', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", String(s.n));
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('grow_up_at', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", String(now));
+    const msg = JSON.stringify(this.growMsg(true));
+    for (const w of this.ctx.getWebSockets()) this.safeSend(w, msg);
+    this.growSent = total; // 同じ合計を sendPeers でもう一度配らない
+    if (this.vapid() && !this.pushPaused()) this.enqueue(growNotice(s.name), 'SELECT endpoint FROM push_subs');
   }
   /** 最近（1時間以内）のレベルアップ。流れる欄に出す。点数は入れない */
   recentLvups(now = Date.now()) {
@@ -838,6 +880,13 @@ export class Town extends DurableObject {
       const a = ws.deserializeAttachment();
       this.safeSend(ws, { t: 'peers', you: a?.peer, peers: peersFor(a?.peer, list) });
     }
+    // 街の合計が変わっていたら、段階を全員に配り直す（間引きにそのまま乗る）
+    const total = this.townTotal();
+    if (total !== this.growSent) {
+      this.growSent = total;
+      const msg = JSON.stringify(this.growMsg());
+      for (const ws of socks) this.safeSend(ws, msg);
+    }
   }
 
   // ---- アカウント（IDとあいことば） ----
@@ -925,6 +974,7 @@ export class Town extends DurableObject {
     }
     this.broadcastSnap('members'); this.broadcastSnap('joins');
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.uid === uid) this.safeSend(w, { t: 'acct-gone' });
+    this.schedulePeers(); // 街の合計が下がったので配り直す（段階は下がらない）
     return { members: mem.length, joins: hadJoins ? 1 : 0, leaderOf: lead };
   }
   async webSocketClose(ws, code) {
@@ -1001,6 +1051,11 @@ export class Town extends DurableObject {
       if (!note) return Response.json({ error: '理由を書いてください' }, { status: 400 });
       this.addPoints(row.uid, 'manual', crypto.randomUUID(), pts, note);
       return Response.json({ ok: true, total: this.ptsTotal(row.uid) });
+    }
+    // 街の育ちぐあい：今の合計・段階・各段階に届く合計点
+    if (body?.op === 'grow') {
+      const g = this.growMsg();
+      return Response.json({ total: g.total, n: g.n, name: g.name, at: this.growStages() });
     }
     // あいことばを忘れた人のために、運営があいことばを付け直す（本人確認は対面などで）
     if (body?.op === 'resetpass') {
