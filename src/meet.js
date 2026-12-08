@@ -7,12 +7,12 @@ const JST = 9 * 60 * 60_000, DAY = 24 * 60 * 60_000;
 const HM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const mins = (s) => { const m = HM.exec(s); return m ? +m[1] * 60 + +m[2] : null; };
 
-/** ZoomのURLとして使えるか（https で、zoom.us か zoom.com のもの） */
+/** ZoomかGoogle MeetのURLとして使えるか（https で、zoom.us・zoom.com・meet.google.com のもの。2026-12-08 社長：Meetも） */
 export function zoomOk(u) {
   if (typeof u !== 'string' || u.length > 300) return false;
   try {
     const x = new URL(u);
-    return x.protocol === 'https:' && /(^|\.)zoom\.(us|com)$/i.test(x.hostname);
+    return x.protocol === 'https:' && (/(^|\.)zoom\.(us|com)$/i.test(x.hostname) || /^meet\.google\.com$/i.test(x.hostname));
   } catch { return false; }
 }
 
@@ -27,7 +27,7 @@ export function checkMeet(v) {
   const notify = Number(v.notify);
   if (!NOTIFY_MINS.includes(notify)) return { error: '通知のタイミングが正しくありません' };
   const zoom = String(v.zoom ?? '').trim();
-  if (zoom && !zoomOk(zoom)) return { error: 'ZoomのURL（https://…zoom.us/…）を貼ってください' };
+  if (zoom && !zoomOk(zoom)) return { error: 'ZoomかGoogle MeetのURL（https://…zoom.us/… または https://meet.google.com/…）を貼ってください' };
   if (v.rep === 'weekly') {
     const dow = Number(v.dow);
     if (!Number.isInteger(dow) || dow < 0 || dow > 6) return { error: '曜日を選んでください' };
@@ -61,11 +61,15 @@ export function nextFire(meet, now) {
 
 const clean = (v, n) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
 
-/** 定例の通知の文面 */
-export function meetNotice(name, meet) {
+/** ZoomかMeetか（ボタンの名前に使う） */
+export const callName = (u) => { try { return /^meet\.google\.com$/i.test(new URL(u).hostname) ? 'Meet' : 'Zoom'; } catch { return 'Zoom'; } };
+
+/** 定例の通知の文面（url：貼ってあるURL。ボタンの名前を合わせる） */
+export function meetNotice(name, meet, url = '') {
+  const btn = `「${callName(url)}に入る」`;
   const nm = clean(name, 12) || 'クラブ';
   const body = meet.notify === 0
-    ? `${nm}が始まりました（${meet.start}〜${meet.end}）。まちマップの「Zoomに入る」から参加できます`
-    : `${meet.notify >= 60 ? `${meet.notify / 60}時間` : `${meet.notify}分`}後の${meet.start}から${nm}です。まちマップの「Zoomに入る」から参加できます`;
+    ? `${nm}が始まりました（${meet.start}〜${meet.end}）。まちマップの${btn}から参加できます`
+    : `${meet.notify >= 60 ? `${meet.notify / 60}時間` : `${meet.notify}分`}後の${meet.start}から${nm}です。まちマップの${btn}から参加できます`;
   return { title: 'まちマップ南魚沼', body, url: '/' };
 }

@@ -306,7 +306,7 @@ export class Town extends DurableObject {
       const c = this.getDoc('clubs', club);
       if (!c?.meet) { this.sql.exec('DELETE FROM meet_remind WHERE club = ?', club); continue; }
       if (this.vapid() && !this.pushPaused()) {
-        const n = this.enqueue(meetNotice(c.name, c.meet), `SELECT endpoint FROM push_subs WHERE uid IN (SELECT json_extract(v, '$.uid') FROM docs WHERE col = 'members' AND json_extract(v, '$.club') = ? AND json_extract(v, '$.role') IN ('leader', 'sub', 'member'))`, club);
+        const n = this.enqueue(meetNotice(c.name, c.meet, c.zoom), `SELECT endpoint FROM push_subs WHERE uid IN (SELECT json_extract(v, '$.uid') FROM docs WHERE col = 'members' AND json_extract(v, '$.club') = ? AND json_extract(v, '$.role') IN ('leader', 'sub', 'member'))`, club);
         fired.push({ club, n });
       }
       const next = nextFire(c.meet, now);

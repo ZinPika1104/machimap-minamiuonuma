@@ -13,6 +13,9 @@ describe('zoomOk', () => {
     expect(zoomOk('https://evilzoom.us/j/1')).toBe(false);
     expect(zoomOk('https://zoom.us.evil.com/j/1')).toBe(false);
     expect(zoomOk('javascript:alert(1)')).toBe(false);
+    expect(zoomOk('https://meet.google.com/abc-defg-hij')).toBe(true); // Google Meet も
+    expect(zoomOk('https://meet.google.com.evil.com/x')).toBe(false);
+    expect(zoomOk('https://google.com/meet')).toBe(false);
   });
 });
 
@@ -58,6 +61,7 @@ describe('meetNotice と publicClub', () => {
     expect(meetNotice('toitoi', { start: '20:00', end: '22:00', notify: 30 }).body).toBe('30分後の20:00からtoitoiです。まちマップの「Zoomに入る」から参加できます');
     expect(meetNotice('toitoi', { start: '20:00', end: '22:00', notify: 60 }).body).toMatch(/^1時間後/);
     expect(meetNotice('toitoi', { start: '20:00', end: '22:00', notify: 0 }).body).toMatch(/^toitoiが始まりました/);
+    expect(meetNotice('toitoi', { start: '20:00', end: '22:00', notify: 0 }, 'https://meet.google.com/abc').body).toMatch(/「Meetに入る」/);
   });
   it('みんなに配る記録から ZoomのURLを外す', () => {
     expect(publicClub({ name: 'a', code: 'X', zoom: Z, meet: { rep: 'weekly' } })).toEqual({ name: 'a', meet: { rep: 'weekly' } });
